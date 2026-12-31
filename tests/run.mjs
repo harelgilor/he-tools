@@ -16,6 +16,7 @@ import { diffJson } from "../assets/logic/jsondiff.js";
 import { tradePnl, workHours, positionSize } from "../assets/logic/trade.js";
 import { reverseLine, looksReversed, fixHebrewOrder } from "../tools/pdf2.js";
 import { toSeconds, parseSubtitles, wrapLines, subtitleFilter, parseSilences, parseDuration, segmentsFromSilences, silenceFilter } from "../tools/video5.js";
+import { placeSignature, batesPosition, formatBates } from "../tools/pdf3.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -582,6 +583,36 @@ test("שקטים: בונה מסנן trim+concat לוידאו ולאודיו", ()
   const a = silenceFilter(segs, false);
   assert.ok(a.filter.includes("concat=n=2:v=0:a=1[aout]"));
   assert.equal(a.video, null);
+});
+
+/* ---------- PDF: חתימה ומספרי בייטס ---------- */
+test("חתימה: לחיצה במרכז העמוד ממקמת את החתימה במרכז", () => {
+  const p = placeSignature({ clickX: 150, clickY: 100, previewWidth: 300, previewHeight: 400, pageWidth: 600, pageHeight: 800, sigWidthPx: 300, sigHeightPx: 100, previewSigWidth: 150 });
+  assert.equal(p.width, 300);
+  assert.equal(p.height, 100);
+  assert.equal(p.x, 150);
+  assert.equal(p.y, 550);
+});
+test("חתימה: לחיצה בפינה לא יוצאת מהעמוד", () => {
+  const p = placeSignature({ clickX: 2, clickY: 2, previewWidth: 300, previewHeight: 400, pageWidth: 600, pageHeight: 800, sigWidthPx: 200, sigHeightPx: 100, previewSigWidth: 120 });
+  assert.ok(p.x >= 0 && p.y >= 0, JSON.stringify(p));
+  assert.ok(p.x + p.width <= 600.001 && p.y + p.height <= 800.001, JSON.stringify(p));
+});
+test("בייטס: פורמט עם אפסים מובילים וקידומת", () => {
+  assert.equal(formatBates({ prefix: "ABC-", start: 5, index: 0, digits: 6 }), "ABC-000005");
+  assert.equal(formatBates({ prefix: "", start: 1, index: 99, digits: 4 }), "0100");
+  assert.equal(formatBates({ prefix: "", start: 1, index: 2, digits: 3, total: 10, showTotal: true }), "003 / 010");
+});
+test("בייטס: מיקום בפינות העמוד", () => {
+  const base = { pageWidth: 595, pageHeight: 842, textWidth: 50, fontSize: 10, margin: 20 };
+  const br = batesPosition({ ...base, position: "br" });
+  assert.equal(br.x, 595 - 20 - 50);
+  assert.equal(br.y, 20);
+  const tl = batesPosition({ ...base, position: "tl" });
+  assert.equal(tl.x, 20);
+  assert.equal(tl.y, 842 - 20 - 10);
+  const bc = batesPosition({ ...base, position: "bc" });
+  assert.equal(bc.x, (595 - 50) / 2);
 });
 
 /* ---------- אסינכרוני ---------- */

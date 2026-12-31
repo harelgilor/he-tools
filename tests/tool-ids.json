@@ -135,5 +135,9 @@
   "video-cut-silence",
   "gif-to-video",
   "images-to-gif",
-  "gif-toolkit"
+  "gif-toolkit",
+  "pdf-sign",
+  "pdf-fill-forms",
+  "pdf-bates",
+  "pdf-compare"
 ]

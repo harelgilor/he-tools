@@ -51,3 +51,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## fontkit + Heebo
+- `fontkit.umd.min.js` — @pdf-lib/fontkit 1.1.1, רישיון MIT (https://github.com/Hopding/fontkit).
+- `Heebo-Regular.ttf` — פונט Heebo מבית Google Fonts, רישיון SIL Open Font License 1.1 (https://fonts.google.com/specimen/Heebo). משמש למילוי שדות טופס בעברית ב-PDF.
