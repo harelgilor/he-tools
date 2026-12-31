@@ -118,5 +118,9 @@
  "audio-reverse",
  "audio-remove-silence",
  "audio-speed",
- "audio-channels"
+ "audio-channels",
+ "audio-merge",
+ "video-merge",
+ "video-watermark",
+ "video-audio-replace"
 ]

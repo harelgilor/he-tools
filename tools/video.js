@@ -47,9 +47,10 @@ const ext = (name) => (name.match(/\.([a-z0-9]+)$/i) || [, "bin"])[1].toLowerCas
 /**
  * מעטפת לכלי וידאו/אודיו: בחירת קובץ, הרצת פקודת ffmpeg, הורדה ותצוגה מקדימה.
  */
-export function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview = "video", note }) {
+export function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview = "video", note, multiple = false, second = null }) {
   return (root) => {
-    let file = null;
+    let files = [];
+    let secondFile = null;
     const status = h("div", { class: "note" });
     const log = h("div", { class: "out mono", style: "max-height:140px;overflow:auto;font-size:.78rem;display:none" });
     const result = h("div");
@@ -57,16 +58,28 @@ export function videoTool({ accept, hint, buildArgs, outputName, extraFields, pr
     const runBtn = button("הפעלה", run);
     runBtn.disabled = true;
 
-    const inp = h("input", { type: "file", accept, class: "input" });
+    const inp = h("input", { type: "file", accept, class: "input", multiple: multiple ? "" : null });
     inp.addEventListener("change", () => {
-      file = inp.files[0];
-      if (!file) return;
-      status.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)}MB — מוכן`;
-      runBtn.disabled = false;
+      files = [...inp.files];
+      if (!files.length) return;
+      const total = files.reduce((a, f) => a + f.size, 0);
+      status.textContent = `${files.length === 1 ? files[0].name : files.length + " קבצים"} · ${(total / 1024 / 1024).toFixed(1)}MB — מוכן`;
+      runBtn.disabled = !(files.length && (!second || secondFile));
     });
 
+    let secondInput = null;
+    if (second) {
+      secondInput = h("input", { type: "file", accept: second.accept, class: "input" });
+      secondInput.addEventListener("change", () => {
+        secondFile = secondInput.files[0] || null;
+        if (secondFile) status.textContent = `${files.length || 0} קובץ ראשי + ${secondFile.name} — מוכן`;
+        runBtn.disabled = !(files.length && secondFile);
+      });
+    }
+
     async function run() {
-      if (!file) return toast("בחרו קובץ קודם", "bad");
+      if (!files.length) return toast("בחרו קובץ קודם", "bad");
+      if (second && !secondFile) return toast("בחרו גם את הקובץ השני", "bad");
       runBtn.disabled = true;
       result.replaceChildren();
       log.style.display = "none";
@@ -77,10 +90,19 @@ export function videoTool({ accept, hint, buildArgs, outputName, extraFields, pr
           if (isLog) { log.style.display = "block"; log.textContent = (log.textContent + "\n" + msg).slice(-4000); }
           else status.textContent = msg;
         });
-        const inName = "input." + ext(file.name);
-        await ff.writeFile(inName, new Uint8Array(await file.arrayBuffer()));
-        const out = outputName(file, controls.value());
-        const args = buildArgs(inName, out, controls.value());
+        const inNames = [];
+        for (let i = 0; i < files.length; i++) {
+          const nm = multiple ? `input${i}.` + ext(files[i].name) : "input." + ext(files[i].name);
+          await ff.writeFile(nm, new Uint8Array(await files[i].arrayBuffer()));
+          inNames.push(nm);
+        }
+        let secondName = null;
+        if (secondFile) {
+          secondName = "second." + ext(secondFile.name);
+          await ff.writeFile(secondName, new Uint8Array(await secondFile.arrayBuffer()));
+        }
+        const out = outputName(multiple ? files[0] : files[0], controls.value());
+        const args = buildArgs(multiple ? inNames : inNames[0], out, controls.value(), secondName);
         status.textContent = "מעבד… (בדפדפן, בלי העלאה)";
         const code = await ff.exec(args);
         if (code !== 0) throw new Error("הפקודה נכשלה (קוד " + code + "). ראו את הלוג למטה.");
@@ -105,7 +127,11 @@ export function videoTool({ accept, hint, buildArgs, outputName, extraFields, pr
     }
 
     root.append(
-      h("div", { class: "panel" }, field("קובץ", inp), hint ? h("div", { class: "hint", text: hint }) : null, controls.element, row(runBtn), status, log),
+      h("div", { class: "panel" },
+        field(multiple ? "קבצים (אפשר לבחור כמה)" : "קובץ", inp),
+        secondInput ? field(second.label || "קובץ שני", secondInput) : null,
+        hint ? h("div", { class: "hint", text: hint }) : null,
+        controls.element, row(runBtn), status, log),
       h("div", { class: "panel" }, h("h3", { text: "התוצאה" }), result),
       h("div", { class: "note", text: note || "הקובץ נשאר במחשב שלכם. העיבוד רץ בדפדפן; בפעם הראשונה יורד מנוע של ~35MB, ואחר כך הוא נשמר בדפדפן." }),
     );

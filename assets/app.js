@@ -15,6 +15,7 @@ import { tools as mediaTools } from "../tools/media.js";
 import { tools as videoTools } from "../tools/video.js";
 import { tools as video2Tools } from "../tools/video2.js";
 import { tools as video3Tools } from "../tools/video3.js";
+import { tools as video4Tools } from "../tools/video4.js";
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
@@ -27,7 +28,7 @@ const CATEGORIES = [
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools, ...videoTools, ...video2Tools, ...video3Tools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools, ...videoTools, ...video2Tools, ...video3Tools, ...video4Tools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 
