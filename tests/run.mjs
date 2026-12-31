@@ -14,6 +14,7 @@ import { numberToHebrew, numberToHebrewWithDecimals } from "../assets/logic/hebr
 import { parseCron, nextRuns, describeCron } from "../assets/logic/cron.js";
 import { diffJson } from "../assets/logic/jsondiff.js";
 import { tradePnl, workHours, positionSize } from "../assets/logic/trade.js";
+import { reverseLine, looksReversed, fixHebrewOrder } from "../tools/pdf2.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -506,6 +507,29 @@ test("בונה פרומפטים: בלי טון אין סעיף טון", () => {
 await testAsync("hashText SHA-256 מוכר", async () => {
   const h = await D.hashText("abc", "SHA-256");
   assert.equal(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+/* ---------- PDF: סדר טקסט עברי ---------- */
+test("pdf2: היפוך שורה שנשמרה ויזואלית מחזיר סדר קריאה", () => {
+  assert.equal(reverseLine(".ןושאר דומע הז ,םלוע םולש"), "שלום עולם, זה עמוד ראשון.");
+});
+test("pdf2: מספרים נשארים קריאים אחרי היפוך", () => {
+  assert.equal(reverseLine(".םירפסמ םע 2026 תירבע תקידב"), "בדיקת עברית 2026 עם מספרים.");
+});
+test("pdf2: מזהה שורה הפוכה ולא נוגע בשורה תקינה", () => {
+  assert.equal(looksReversed(".ןושאר דומע הז ,םלוע םולש"), true);
+  assert.equal(looksReversed("שלום עולם, זה עמוד ראשון."), false);
+  assert.equal(looksReversed("Hello world"), false);
+});
+test("pdf2: fixHebrewOrder במצב אוטומטי מתקן רק שורות הפוכות", () => {
+  const r = fixHebrewOrder("שלום עולם\nםלוע םולש", "auto");
+  assert.equal(r.flipped, 1);
+  assert.equal(r.text, "שלום עולם\nשלום עולם");
+});
+test("pdf2: מצב כמו בקובץ לא משנה כלום", () => {
+  const r = fixHebrewOrder(".הפוכה הרוש", "keep");
+  assert.equal(r.text, ".הפוכה הרוש");
+  assert.equal(r.flipped, 0);
 });
 
 console.log(results.join("\n"));

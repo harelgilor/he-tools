@@ -18,7 +18,21 @@
 - Copyright (c) 2009 Kazuhiko Arase
 - "QR Code" הוא סימן מסחר רשום של DENSO WAVE INCORPORATED.
 
-## נוסח רישיון MIT (חל על שתיהן)
+## pdf.js
+
+- קבצים: `pdfjs/pdf.min.mjs`, `pdfjs/pdf.worker.min.mjs` (גרסה 4.10.38)
+- פרויקט: https://github.com/mozilla/pdf.js
+- רישיון: Apache License 2.0
+- Copyright 2024 Mozilla Foundation
+
+## ffmpeg.wasm
+
+- קבצים: `ffmpeg/ffmpeg.js`, `ffmpeg/43.ffmpeg.js`, `ffmpeg/util.js` (גרסה 0.13.0 של `@ffmpeg/ffmpeg` ו-`@ffmpeg/util`)
+- פרויקט: https://github.com/ffmpegwasm/ffmpeg.wasm
+- רישיון: MIT
+- הליבה (`ffmpeg-core`, ~35MB) אינה נכללת במאגר; היא יורדת בזמן ריצה מ-jsDelivr, גם היא ברישיון MIT, ומבוססת על FFmpeg (LGPL/GPL בהתאם לבנייה).
+
+## נוסח רישיון MIT (חל על הספריות ברישיון MIT)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
