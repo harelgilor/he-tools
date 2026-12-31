@@ -21,6 +21,7 @@ import { tools as image2Tools } from "../tools/image2.js";
 import { tools as image3Tools } from "../tools/image3.js";
 import { tools as video5Tools } from "../tools/video5.js";
 import { tools as pdf3Tools } from "../tools/pdf3.js";
+import { tools as image4Tools } from "../tools/image4.js";
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
@@ -33,7 +34,7 @@ const CATEGORIES = [
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools, ...videoTools, ...video2Tools, ...video3Tools, ...video4Tools, ...pdf2Tools, ...image2Tools, ...image3Tools, ...video5Tools, ...pdf3Tools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools, ...videoTools, ...video2Tools, ...video3Tools, ...video4Tools, ...pdf2Tools, ...image2Tools, ...image3Tools, ...video5Tools, ...pdf3Tools, ...image4Tools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 

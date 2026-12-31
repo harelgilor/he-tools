@@ -139,5 +139,8 @@
   "pdf-sign",
   "pdf-fill-forms",
   "pdf-bates",
-  "pdf-compare"
+  "pdf-compare",
+  "image-convert",
+  "image-exif",
+  "svg-to-png"
 ]

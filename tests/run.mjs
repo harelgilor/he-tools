@@ -17,6 +17,7 @@ import { tradePnl, workHours, positionSize } from "../assets/logic/trade.js";
 import { reverseLine, looksReversed, fixHebrewOrder } from "../tools/pdf2.js";
 import { toSeconds, parseSubtitles, wrapLines, subtitleFilter, parseSilences, parseDuration, segmentsFromSilences, silenceFilter } from "../tools/video5.js";
 import { placeSignature, batesPosition, formatBates } from "../tools/pdf3.js";
+import { parseExif, stripExif, gpsToDecimal, exifGps, formatExifValue } from "../assets/logic/exif.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -613,6 +614,74 @@ test("בייטס: מיקום בפינות העמוד", () => {
   assert.equal(tl.y, 842 - 20 - 10);
   const bc = batesPosition({ ...base, position: "bc" });
   assert.equal(bc.x, (595 - 50) / 2);
+});
+
+/* ---------- EXIF ---------- */
+function makeJpegWithExif() {
+  // TIFF קטן: IFD0 עם Make (ASCII) ו-Orientation (SHORT)
+  const make = "Canon\0";
+  const entries = 2;
+  const dataStart = 8 + 2 + entries * 12 + 4;
+  const tiffLen = dataStart + make.length;
+  const tiff = new Uint8Array(tiffLen);
+  const dv = new DataView(tiff.buffer);
+  tiff[0] = 0x49; tiff[1] = 0x49; // little endian
+  dv.setUint16(2, 42, true);
+  dv.setUint32(4, 8, true);
+  dv.setUint16(8, entries, true);
+  // Make
+  dv.setUint16(10, 0x010f, true); dv.setUint16(12, 2, true); dv.setUint32(14, make.length, true); dv.setUint32(18, dataStart, true);
+  // Orientation = 6
+  dv.setUint16(22, 0x0112, true); dv.setUint16(24, 3, true); dv.setUint32(26, 1, true); dv.setUint16(30, 6, true);
+  dv.setUint32(34, 0, true);
+  for (let i = 0; i < make.length; i++) tiff[dataStart + i] = make.charCodeAt(i);
+
+  const app1Len = 2 + 6 + tiffLen;
+  const out = [0xff, 0xd8, 0xff, 0xe1, (app1Len >> 8) & 0xff, app1Len & 0xff];
+  for (const c of "Exif\0\0") out.push(c.charCodeAt(0));
+  for (const b of tiff) out.push(b);
+  // סגמנט COM ואז התחלת נתוני תמונה
+  out.push(0xff, 0xfe, 0x00, 0x04, 0x41, 0x42);
+  out.push(0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0xd9);
+  return new Uint8Array(out);
+}
+
+test("EXIF: קורא יצרן וכיוון מהקובץ", () => {
+  const tags = parseExif(makeJpegWithExif());
+  assert.equal(tags.Make, "Canon");
+  assert.equal(tags.Orientation, 6);
+  assert.equal(formatExifValue("Orientation", 6), "מסובב 90° ימינה");
+});
+test("EXIF: מסיר את בלוק המטא ומשאיר את התמונה", () => {
+  const src = makeJpegWithExif();
+  const { bytes, removed } = stripExif(src);
+  assert.equal(removed, 1);
+  assert.equal(bytes[0], 0xff);
+  assert.equal(bytes[1], 0xd8);
+  assert.ok(bytes.length < src.length);
+  assert.equal(parseExif(bytes), null);
+  // נתוני התמונה נשמרו בסוף
+  assert.equal(bytes[bytes.length - 2], 0xff);
+  assert.equal(bytes[bytes.length - 1], 0xd9);
+});
+test("EXIF: קובץ בלי מטא לא משתנה", () => {
+  const plain = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0xaa, 0xff, 0xd9]);
+  const { bytes, removed } = stripExif(plain);
+  assert.equal(removed, 0);
+  assert.deepEqual([...bytes], [...plain]);
+});
+test("EXIF: המרת קואורדינטות GPS", () => {
+  assert.equal(gpsToDecimal([32, 4, 26.4], "N"), 32.074);
+  assert.equal(gpsToDecimal([34, 46, 46.4], "E"), 34.779556);
+  assert.ok(gpsToDecimal([33, 0, 0], "S") < 0);
+  assert.equal(gpsToDecimal([1], "N"), null);
+});
+test("EXIF: מיקום GPS מתוך תגיות", () => {
+  const tags = { GPS: { GPSLatitude: [32, 4, 26.4], GPSLatitudeRef: "N", GPSLongitude: [34, 46, 46.4], GPSLongitudeRef: "E" } };
+  const g = exifGps(tags);
+  assert.ok(Math.abs(g.lat - 32.074) < 0.001, String(g.lat));
+  assert.ok(Math.abs(g.lon - 34.7796) < 0.001, String(g.lon));
+  assert.equal(exifGps({}), null);
 });
 
 /* ---------- אסינכרוני ---------- */
