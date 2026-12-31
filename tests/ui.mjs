@@ -4,6 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 8799;
@@ -341,6 +342,31 @@ await check("OCR: מזהה טקסט מתמונה אמיתית", async () => {
     const st = await evaluate(`[...document.querySelectorAll('#app .note')].map(n=>n.textContent).join(' | ')`);
     throw new Error("OCR לא זיהה: '" + txt.slice(0, 60) + "' status=" + st.slice(0, 120));
   }
+});
+
+
+await check("השתקת וידאו: ffmpeg.wasm מעבד קובץ אמיתי", async () => {
+  // יוצרים קובץ בדיקה קטן עם ffmpeg המקומי (אם קיים)
+  try {
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=160x120:rate=10",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-shortest", "/tmp/ui-test.mp4"], { stdio: "ignore" });
+  } catch {
+    console.log("דילוג על בדיקת ffmpeg: אין ffmpeg בסביבה");
+    return;
+  }
+  await goto(`http://localhost:${PORT}/#/t/video-mute`);
+  await setFiles("#app input[type=file]", ["/tmp/ui-test.mp4"]);
+  await evaluate(`[...document.querySelectorAll('#app button')].find(b => b.textContent.trim() === 'הפעלה').click()`);
+  let ok = false, st = "";
+  for (let i = 0; i < 90; i++) {
+    st = await evaluate(`[...document.querySelectorAll('#app .note')].map(n => n.textContent).join(' | ')`);
+    if (st.includes("בוצע") || st.includes("שגיאה")) { ok = st.includes("בוצע"); break; }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!ok) throw new Error("עיבוד הווידאו לא הסתיים: " + st.slice(0, 200));
+  const hasVideo = await evaluate(`!!document.querySelector('#app video')`);
+  if (!hasVideo) throw new Error("לא נוצרה תצוגה מקדימה של הווידאו");
 });
 
 await check("חיפוש מסנן כלים", async () => {
