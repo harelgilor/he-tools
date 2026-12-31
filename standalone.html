@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>כלים בעברית — כלים חינמיים בדפדפן</title>
-  <meta name="description" content="אוסף כלים בעברית לעבודה יומיומית: טקסט, מפתחים, מחשבונים והמרות, תמונות. הכול רץ בדפדפן, בלי הרשמה ובלי העלאת קבצים לשרת.">
+  <meta name="description" content="אוסף כלים בעברית לעבודה יומיומית: טקסט, מפתחים, מחשבונים והמרות, תמונות, PDF ווידאו. קבצים מעובדים בדפדפן בלי העלאה לשרת; כלי AI שולחים טקסט לספק שתבחרו.">
   <meta name="theme-color" content="#0a0e17">
   <style>
 :root {
@@ -2684,6 +2684,12 @@ const { tools: promptBuilderTools } = __req("tools/promptbuilder.js");
 const { tools: mediaTools } = __req("tools/media.js");
 const { tools: videoTools } = __req("tools/video.js");
 const { tools: video2Tools } = __req("tools/video2.js");
+const { tools: video3Tools } = __req("tools/video3.js");
+const { tools: video4Tools } = __req("tools/video4.js");
+const { tools: pdf2Tools } = __req("tools/pdf2.js");
+const { tools: image2Tools } = __req("tools/image2.js");
+const { tools: image3Tools } = __req("tools/image3.js");
+const { tools: video5Tools } = __req("tools/video5.js");
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
@@ -2696,7 +2702,7 @@ const CATEGORIES = [
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools, ...videoTools, ...video2Tools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools, ...videoTools, ...video2Tools, ...video3Tools, ...video4Tools, ...pdf2Tools, ...image2Tools, ...image3Tools, ...video5Tools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 
@@ -2725,7 +2731,7 @@ function footer() {
   return h("footer", { class: "site" },
     h("div", { class: "wrap" },
       h("div", { class: "row" },
-        h("span", { text: "כלים בעברית — הכול רץ בדפדפן שלכם, בלי שרת ובלי הרשמה." }),
+        h("span", { text: "כלים בעברית — הקבצים שלכם לא נשלחים לשום מקום; כלי AI שולחים טקסט לספק שתבחרו." }),
         h("span", { text: "קוד פתוח · רישיון MIT" }),
       )));
 }
@@ -2761,8 +2767,9 @@ function renderHome() {
   main.replaceChildren(
     h("div", { class: "wrap" },
       h("div", { class: "hero" },
-        h("h1", { text: "כלים שימושיים בעברית, בלי הרשמה ובלי העלאה לשרת" }),
-        h("p", { text: "אוסף כלים לעבודה יומיומית — טקסט, מפתחים, מחשבונים ותמונות. הכול עובד בדפדפן שלכם: הקבצים והטקסט לא יוצאים מהמחשב." }),
+        h("h1", { text: "כלים שימושיים בעברית, ישר בדפדפן — בלי הרשמה" }),
+        h("p", { text: "אוסף כלים לעבודה יומיומית — טקסט, מפתחים, מחשבונים, תמונות, PDF ווידאו. קבצים שאתם בוחרים (תמונות, PDF, וידאו ואודיו) לא נשלחים לשום מקום: הם מעובדים בדפדפן שלכם." }),
+        h("p", { class: "hint", text: "כלי ה-AI שולחים את הטקסט שתקלידו לספק שתבחרו בהגדרות (Gemini או OpenAI), ורק אם הזנתם מפתח משלכם. עם המודל המובנה של כרום — הכול נשאר במחשב." }),
         chips,
       ),
       ...(results.length ? sections : [h("div", { class: "empty", text: "לא נמצאו כלים מתאימים. נסו מילה אחרת." })]),
@@ -5225,7 +5232,7 @@ const tools = [
   },
 ];
 
-Object.assign(__exp, { tools });
+Object.assign(__exp, { loadPdfLib, tools });
 } };
 __mods["tools/more.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
 const { h, input, textarea, button, field, row, grid, outLine, copyBtn, downloadBlob, select, toast, debounce } = __req("assets/core.js");
@@ -7754,7 +7761,12 @@ function loadScript(src, globalName) {
 }
 
 async function getFFmpeg(onProgress = () => {}) {
-  if (instance) return instance;
+  if (instance) {
+    // המנוע נשמר בין כלים; מחברים מחדש את מאזין הלוג כדי שהפלט יגיע לכלי הנוכחי
+    if (typeof instance.off === "function") instance.off("log");
+    instance.on("log", ({ message }) => onProgress(message, true));
+    return instance;
+  }
   if (loading) return loading;
   loading = (async () => {
     onProgress("טוען את מנוע הווידאו (בפעם הראשונה יורדים ~35MB)…");
@@ -7781,9 +7793,10 @@ const ext = (name) => (name.match(/\.([a-z0-9]+)$/i) || [, "bin"])[1].toLowerCas
 /**
  * מעטפת לכלי וידאו/אודיו: בחירת קובץ, הרצת פקודת ffmpeg, הורדה ותצוגה מקדימה.
  */
-function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview = "video", note }) {
+function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview = "video", note, multiple = false, second = null, preFiles = null }) {
   return (root) => {
-    let file = null;
+    let files = [];
+    let secondFile = null;
     const status = h("div", { class: "note" });
     const log = h("div", { class: "out mono", style: "max-height:140px;overflow:auto;font-size:.78rem;display:none" });
     const result = h("div");
@@ -7791,16 +7804,28 @@ function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview =
     const runBtn = button("הפעלה", run);
     runBtn.disabled = true;
 
-    const inp = h("input", { type: "file", accept, class: "input" });
+    const inp = h("input", { type: "file", accept, class: "input", multiple: multiple ? "" : null });
     inp.addEventListener("change", () => {
-      file = inp.files[0];
-      if (!file) return;
-      status.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)}MB — מוכן`;
-      runBtn.disabled = false;
+      files = [...inp.files];
+      if (!files.length) return;
+      const total = files.reduce((a, f) => a + f.size, 0);
+      status.textContent = `${files.length === 1 ? files[0].name : files.length + " קבצים"} · ${(total / 1024 / 1024).toFixed(1)}MB — מוכן`;
+      runBtn.disabled = !(files.length && (!second || secondFile));
     });
 
+    let secondInput = null;
+    if (second) {
+      secondInput = h("input", { type: "file", accept: second.accept, class: "input" });
+      secondInput.addEventListener("change", () => {
+        secondFile = secondInput.files[0] || null;
+        if (secondFile) status.textContent = `${files.length || 0} קובץ ראשי + ${secondFile.name} — מוכן`;
+        runBtn.disabled = !(files.length && secondFile);
+      });
+    }
+
     async function run() {
-      if (!file) return toast("בחרו קובץ קודם", "bad");
+      if (!files.length) return toast("בחרו קובץ קודם", "bad");
+      if (second && !secondFile) return toast("בחרו גם את הקובץ השני", "bad");
       runBtn.disabled = true;
       result.replaceChildren();
       log.style.display = "none";
@@ -7811,16 +7836,26 @@ function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview =
           if (isLog) { log.style.display = "block"; log.textContent = (log.textContent + "\n" + msg).slice(-4000); }
           else status.textContent = msg;
         });
-        const inName = "input." + ext(file.name);
-        await ff.writeFile(inName, new Uint8Array(await file.arrayBuffer()));
-        const out = outputName(file, controls.value());
-        const args = buildArgs(inName, out, controls.value());
+        const inNames = [];
+        for (let i = 0; i < files.length; i++) {
+          const nm = multiple ? `input${i}.` + ext(files[i].name) : "input." + ext(files[i].name);
+          await ff.writeFile(nm, new Uint8Array(await files[i].arrayBuffer()));
+          inNames.push(nm);
+        }
+        let secondName = null;
+        if (secondFile) {
+          secondName = "second." + ext(secondFile.name);
+          await ff.writeFile(secondName, new Uint8Array(await secondFile.arrayBuffer()));
+        }
+        if (preFiles) await preFiles(ff, files, controls.value());
+        const out = outputName(multiple ? files[0] : files[0], controls.value());
+        const args = buildArgs(multiple ? inNames : inNames[0], out, controls.value(), secondName);
         status.textContent = "מעבד… (בדפדפן, בלי העלאה)";
         const code = await ff.exec(args);
         if (code !== 0) throw new Error("הפקודה נכשלה (קוד " + code + "). ראו את הלוג למטה.");
         const data = await ff.readFile(out);
         const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
-        const mime = out.endsWith(".gif") ? "image/gif" : out.endsWith(".mp3") ? "audio/mpeg" : out.endsWith(".wav") ? "audio/wav" : out.endsWith(".mp4") ? "video/mp4" : "application/octet-stream";
+        const mime = out.endsWith(".gif") ? "image/gif" : out.endsWith(".png") ? "image/png" : out.endsWith(".mp3") ? "audio/mpeg" : out.endsWith(".wav") ? "audio/wav" : out.endsWith(".mp4") ? "video/mp4" : out.endsWith(".webm") ? "video/webm" : out.endsWith(".ogg") ? "audio/ogg" : "application/octet-stream";
         const blob = new Blob([bytes], { type: mime });
         const url = URL.createObjectURL(blob);
         result.replaceChildren(
@@ -7839,7 +7874,11 @@ function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview =
     }
 
     root.append(
-      h("div", { class: "panel" }, field("קובץ", inp), hint ? h("div", { class: "hint", text: hint }) : null, controls.element, row(runBtn), status, log),
+      h("div", { class: "panel" },
+        field(multiple ? "קבצים (אפשר לבחור כמה)" : "קובץ", inp),
+        secondInput ? field(second.label || "קובץ שני", secondInput) : null,
+        hint ? h("div", { class: "hint", text: hint }) : null,
+        controls.element, row(runBtn), status, log),
       h("div", { class: "panel" }, h("h3", { text: "התוצאה" }), result),
       h("div", { class: "note", text: note || "הקובץ נשאר במחשב שלכם. העיבוד רץ בדפדפן; בפעם הראשונה יורד מנוע של ~35MB, ואחר כך הוא נשמר בדפדפן." }),
     );
@@ -8085,6 +8124,1541 @@ const tools = [
 ];
 
 Object.assign(__exp, { tools });
+} };
+__mods["tools/video3.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, field, row, grid, select } = __req("assets/core.js");
+const { videoTool } = __req("tools/video.js");
+
+const num = (v, d) => (v === "" || v === undefined || v === null ? d : v);
+
+const tools = [
+  {
+    id: "video-resize",
+    cat: "media",
+    name: "שינוי רזולוציית וידאו",
+    desc: "מקטין או מגדיל את הווידאו לרוחב שתבחרו, עם שמירה על יחס התמונה.",
+    tags: ["וידאו", "רזולוציה", "resize"],
+    mount: videoTool({
+      accept: "video/*",
+      hint: "בחרו קובץ ורוחב בפיקסלים. הגובה מחושב לבד כדי שהתמונה לא תימתח.",
+      extraFields: () => {
+        const w = select([["1920", "1920 (Full HD)"], ["1280", "1280 (HD)"], ["854", "854 (SD)"], ["640", "640"], ["480", "480"]], "1280", () => {});
+        return { element: h("div", {}, field("רוחב", w)), value: () => ({ w: w.value }) };
+      },
+      outputName: () => "resized.mp4",
+      buildArgs: (inName, out, v) => ["-i", inName, "-vf", `scale=${v.w}:-2`, "-vcodec", "libx264", "-crf", "23", "-preset", "veryfast", "-c:a", "aac", "-b:a", "128k", out],
+    }),
+  },
+  {
+    id: "video-crop",
+    cat: "media",
+    name: "חיתוך מסגרת וידאו",
+    desc: "גוזר מלבן מתוך הפריים — למשל להפוך וידאו לריבוע לאינסטגרם או לאנכי לטיקטוק.",
+    tags: ["וידאו", "חיתוך", "crop", "ריבוע"],
+    mount: videoTool({
+      accept: "video/*",
+      hint: "בחרו קובץ וגודל מלבן בפיקסלים. מיקום ריק = במרכז. רוחב 1080 וגובה 1080 נותן ריבוע. מלבן גדול מהווידאו ייחתך לגודל הווידאו.",
+      extraFields: () => {
+        const w = input({ type: "number", value: 1080, dir: "ltr" });
+        const ht = input({ type: "number", value: 1080, dir: "ltr" });
+        const x = input({ placeholder: "מרכז", dir: "ltr" });
+        const y = input({ placeholder: "מרכז", dir: "ltr" });
+        return {
+          element: h("div", {}, grid(field("רוחב", w), field("גובה", ht)), grid(field("מיקום X", x), field("מיקום Y", y))),
+          value: () => ({ w: num(w.value, 1080), ht: num(ht.value, 1080), x: x.value.trim(), y: y.value.trim() }),
+        };
+      },
+      outputName: () => "cropped.mp4",
+      buildArgs: (inName, out, v) => {
+        // מגבילים את המלבן לגודל הווידאו עצמו, כדי שמלבן גדול מדי לא יפיל את הפקודה
+        const w = `min(iw\\,${v.w})`;
+        const ht = `min(ih\\,${v.ht})`;
+        const filt = v.x || v.y
+          ? `crop=${w}:${ht}:min(${v.x || 0}\\,iw-ow):min(${v.y || 0}\\,ih-oh)`
+          : `crop=${w}:${ht}`;
+        return ["-i", inName, "-vf", filt, "-vcodec", "libx264", "-crf", "23", "-preset", "veryfast", "-c:a", "copy", out];
+      },
+    }),
+  },
+  {
+    id: "video-to-webm",
+    cat: "media",
+    name: "המרת וידאו ל-WebM",
+    desc: "ממיר וידאו ל-WebM (VP9) — פורמט פתוח וקל שמתאים לאתר ולמצגת.",
+    tags: ["וידאו", "webm", "המרה"],
+    mount: videoTool({
+      accept: "video/*",
+      hint: "בחרו קובץ. ההמרה ל-VP9 איטית יותר מ-MP4, במיוחד בסרטון ארוך.",
+      extraFields: () => {
+        const crf = select([["28", "איכות גבוהה"], ["32", "מאוזן"], ["38", "קובץ קטן"]], "32", () => {});
+        return { element: h("div", {}, field("איכות", crf)), value: () => ({ crf: crf.value }) };
+      },
+      outputName: () => "video.webm",
+      buildArgs: (inName, out, v) => ["-i", inName, "-c:v", "libvpx-vp9", "-crf", String(v.crf), "-b:v", "0", "-c:a", "libopus", out],
+    }),
+  },
+  {
+    id: "video-fps",
+    cat: "media",
+    name: "שינוי קצב פריימים",
+    desc: "מוריד או מעלה את מספר הפריימים בשנייה — לקובץ קל יותר או לתנועה חלקה.",
+    tags: ["וידאו", "fps", "פריימים"],
+    mount: videoTool({
+      accept: "video/*",
+      hint: "בחרו קובץ וקצב פריימים. הורדה מ-60 ל-30 מקטינה את הקובץ כמעט בחצי.",
+      extraFields: () => {
+        const fps = select([["12", "12 fps"], ["15", "15 fps"], ["24", "24 fps (קולנוע)"], ["25", "25 fps"], ["30", "30 fps"], ["60", "60 fps"]], "30", () => {});
+        return { element: h("div", {}, field("קצב פריימים", fps)), value: () => ({ fps: fps.value }) };
+      },
+      outputName: () => "fps.mp4",
+      buildArgs: (inName, out, v) => ["-i", inName, "-vf", `fps=${v.fps}`, "-vcodec", "libx264", "-crf", "23", "-preset", "veryfast", "-c:a", "copy", out],
+    }),
+  },
+  {
+    id: "video-loop",
+    cat: "media",
+    name: "הארכת וידאו בחזרות",
+    desc: "משמיע את אותו קטע שוב ושוב, כדי להגיע לאורך רצוי — למשל לריל קצר.",
+    tags: ["וידאו", "חזרה", "loop"],
+    mount: videoTool({
+      accept: "video/*",
+      hint: "בחרו קובץ ומספר חזרות. 3 חזרות על קטע של 5 שניות נותן 15 שניות.",
+      extraFields: () => {
+        const n = input({ type: "number", value: 3, min: 2, max: 20, dir: "ltr" });
+        return { element: h("div", {}, field("מספר חזרות", n)), value: () => ({ n: Math.max(2, Number(n.value) || 3) }) };
+      },
+      outputName: () => "looped.mp4",
+      buildArgs: (inName, out, v) => ["-stream_loop", String(v.n - 1), "-i", inName, "-c", "copy", out],
+    }),
+  },
+  {
+    id: "video-reverse",
+    cat: "media",
+    name: "היפוך וידאו",
+    desc: "מנגן את הקטע מהסוף להתחלה, עם הקול בהיפוך.",
+    tags: ["וידאו", "היפוך", "reverse"],
+    mount: videoTool({
+      accept: "video/*",
+      hint: "בחרו קובץ. ההיפוך טוען את כל הפריימים לזיכרון, אז קטע של עד חצי דקה עובד הכי טוב.",
+      outputName: () => "reversed.mp4",
+      buildArgs: (inName, out) => ["-i", inName, "-vf", "reverse", "-af", "areverse", "-vcodec", "libx264", "-crf", "23", "-preset", "veryfast", "-c:a", "aac", out],
+    }),
+  },
+  {
+    id: "audio-volume",
+    cat: "media",
+    name: "הגברת עוצמת קול",
+    desc: "מגבירה או מחלישה קובץ אודיו או את הקול של וידאו, לפי דציבלים.",
+    tags: ["אודיו", "עוצמה", "volume"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ ורמת שינוי. 6dB בערך כפול בעוצמה, ‎-6dB חצי.",
+      preview: "audio",
+      extraFields: () => {
+        const db = select([["12", "+12dB (חזק מאוד)"], ["6", "+6dB"], ["3", "+3dB"], ["-3", "-3dB"], ["-6", "-6dB"], ["-12", "-12dB (שקט)"]], "6", () => {});
+        return { element: h("div", {}, field("שינוי עוצמה", db)), value: () => ({ db: db.value }) };
+      },
+      outputName: () => "louder.mp3",
+      buildArgs: (inName, out, v) => ["-i", inName, "-vn", "-af", `volume=${v.db}dB`, "-acodec", "libmp3lame", "-q:a", "4", out],
+    }),
+  },
+  {
+    id: "audio-normalize",
+    cat: "media",
+    name: "איזון עוצמת קול",
+    desc: "מביא את כל הקובץ לרמת עוצמה אחידה, בלי קטעים חזקים או חלשים מדי.",
+    tags: ["אודיו", "נרמול", "loudnorm"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ. האיזון לפי תקן השידור (‎-16 LUFS), מתאים לפודקאסט ולהרצאה.",
+      preview: "audio",
+      outputName: () => "normalized.mp3",
+      buildArgs: (inName, out) => ["-i", inName, "-vn", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-acodec", "libmp3lame", "-q:a", "4", out],
+    }),
+  },
+  {
+    id: "audio-fade",
+    cat: "media",
+    name: "פתיחה וסיום הדרגתיים",
+    desc: "מוסיף עלייה מהשקט בפתיחה וירידה לשקט בסוף, כדי שהקטע לא יתחיל בבת אחת.",
+    tags: ["אודיו", "fade", "שקט"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ ומשך בשניות לעלייה ולירידה. אפס = בלי שינוי בצד הזה.",
+      preview: "audio",
+      extraFields: () => {
+        const fin = input({ type: "number", value: 2, min: 0, max: 30, dir: "ltr" });
+        const fout = input({ type: "number", value: 2, min: 0, max: 30, dir: "ltr" });
+        return { element: h("div", {}, grid(field("עלייה (שניות)", fin), field("ירידה (שניות)", fout))), value: () => ({ fin: Number(fin.value) || 0, fout: Number(fout.value) || 0 }) };
+      },
+      outputName: () => "faded.mp3",
+      buildArgs: (inName, out, v) => {
+        const parts = [];
+        if (v.fin > 0) parts.push(`afade=t=in:st=0:d=${v.fin}`);
+        // ירידה מהסוף: הופכים, עושים עלייה, והופכים חזרה — כך לא צריך לדעת את האורך
+        if (v.fout > 0) parts.push(`areverse,afade=t=in:st=0:d=${v.fout},areverse`);
+        const af = parts.length ? parts.join(",") : "anull";
+        return ["-i", inName, "-vn", "-af", af, "-acodec", "libmp3lame", "-q:a", "4", out];
+      },
+    }),
+  },
+  {
+    id: "audio-reverse",
+    cat: "media",
+    name: "היפוך אודיו",
+    desc: "מנגן את קובץ האודיו מהסוף להתחלה.",
+    tags: ["אודיו", "היפוך", "reverse"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ והכלי יהפוך את סדר הצלילים.",
+      preview: "audio",
+      outputName: () => "reversed.mp3",
+      buildArgs: (inName, out) => ["-i", inName, "-vn", "-af", "areverse", "-acodec", "libmp3lame", "-q:a", "4", out],
+    }),
+  },
+  {
+    id: "audio-remove-silence",
+    cat: "media",
+    name: "הסרת שקט מהקלטה",
+    desc: "מקצר הקלטה של שיעור או פגישה על ידי חיתוך השקטים בין המשפטים.",
+    tags: ["אודיו", "שקט", "קיצור"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ ורגישות. סף גבוה (‎-30dB) חותך רק שקט מוחלט; נמוך (‎-50dB) חותך גם רעש רקע.",
+      preview: "audio",
+      extraFields: () => {
+        const th = select([["-30dB", "סף גבוה (שקט מוחלט)"], ["-40dB", "סף בינוני"], ["-50dB", "סף נמוך (כולל רעש רקע)"]], "-40dB", () => {});
+        const d = input({ type: "number", value: 0.5, min: 0.1, max: 5, step: 0.1, dir: "ltr" });
+        return { element: h("div", {}, grid(field("רגישות", th), field("שקט מינימלי (שניות)", d))), value: () => ({ th: th.value, d: Number(d.value) || 0.5 }) };
+      },
+      outputName: () => "no-silence.mp3",
+      buildArgs: (inName, out, v) => [
+        "-i", inName, "-vn",
+        "-af", `silenceremove=start_periods=1:start_threshold=${v.th}:stop_periods=-1:stop_threshold=${v.th}:stop_duration=${v.d}`,
+        "-acodec", "libmp3lame", "-q:a", "4", out,
+      ],
+    }),
+  },
+  {
+    id: "audio-speed",
+    cat: "media",
+    name: "שינוי מהירות אודיו",
+    desc: "מאיץ או מאט הקלטה בלי לשנות את גובה הקול — נוח להאזנה מהירה לפודקאסט.",
+    tags: ["אודיו", "מהירות", "atempo"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ ומהירות. 1.5× חוסך שליש מהזמן, 0.75× מאט להבנה טובה יותר.",
+      preview: "audio",
+      extraFields: () => {
+        const s = select([["0.75", "0.75×"], ["1.25", "1.25×"], ["1.5", "1.5×"], ["1.75", "1.75×"], ["2", "2×"], ["3", "3×"]], "1.5", () => {});
+        return { element: h("div", {}, field("מהירות", s)), value: () => ({ s: s.value }) };
+      },
+      outputName: () => "speed.mp3",
+      buildArgs: (inName, out, v) => {
+        const n = Number(v.s);
+        const atempo = n > 2 ? `2.0,atempo=${(n / 2).toFixed(3)}` : String(n);
+        return ["-i", inName, "-vn", "-af", `atempo=${atempo}`, "-acodec", "libmp3lame", "-q:a", "4", out];
+      },
+    }),
+  },
+  {
+    id: "audio-channels",
+    cat: "media",
+    name: "המרה למונו או סטריאו",
+    desc: "מאחד ערוצים למונו (קובץ קטן יותר) או מפצל לסטריאו.",
+    tags: ["אודיו", "מונו", "סטריאו"],
+    mount: videoTool({
+      accept: "audio/*,video/*",
+      hint: "בחרו קובץ. מונו מתאים להקלטת דיבור, סטריאו למוזיקה.",
+      preview: "audio",
+      extraFields: () => {
+        const ch = select([["1", "מונו (ערוץ אחד)"], ["2", "סטריאו (שני ערוצים)"]], "1", () => {});
+        return { element: h("div", {}, field("ערוצים", ch)), value: () => ({ ch: ch.value }) };
+      },
+      outputName: () => "channels.mp3",
+      buildArgs: (inName, out, v) => ["-i", inName, "-vn", "-ac", String(v.ch), "-acodec", "libmp3lame", "-q:a", "4", out],
+    }),
+  },
+];
+
+Object.assign(__exp, { tools });
+} };
+__mods["tools/video4.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, field, row, grid, select } = __req("assets/core.js");
+const { videoTool } = __req("tools/video.js");
+
+const POS = [["br", "למטה מימין"], ["bl", "למטה משמאל"], ["tr", "למעלה מימין"], ["tl", "למעלה משמאל"], ["c", "במרכז"]];
+const posExpr = (p, m = 20) => ({
+  br: `W-w-${m}:H-h-${m}`,
+  bl: `${m}:H-h-${m}`,
+  tr: `W-w-${m}:${m}`,
+  tl: `${m}:${m}`,
+  c: "(W-w)/2:(H-h)/2",
+}[p] || `W-w-${m}:H-h-${m}`);
+
+const tools = [
+  {
+    id: "audio-merge",
+    cat: "media",
+    name: "איחוד קבצי אודיו",
+    desc: "מדביק כמה קבצי אודיו לקובץ אחד, לפי הסדר שבו בחרתם.",
+    tags: ["אודיו", "איחוד", "merge"],
+    mount: videoTool({
+      accept: "audio/*",
+      multiple: true,
+      hint: "בחרו שניים או יותר קבצי אודיו (אפשר עם Ctrl/Shift). הם יתחברו לפי סדר הבחירה.",
+      preview: "audio",
+      outputName: () => "merged.mp3",
+      buildArgs: (names, out) => {
+        const args = [];
+        names.forEach((n) => args.push("-i", n));
+        args.push("-filter_complex", `concat=n=${names.length}:v=0:a=1`, "-acodec", "libmp3lame", "-q:a", "4", out);
+        return args;
+      },
+    }),
+  },
+  {
+    id: "video-merge",
+    cat: "media",
+    name: "איחוד סרטונים",
+    desc: "מדביק כמה סרטונים לסרטון אחד, עם אחידות בגודל ובקצב הפריימים.",
+    tags: ["וידאו", "איחוד", "merge"],
+    mount: videoTool({
+      accept: "video/*",
+      multiple: true,
+      hint: "בחרו שניים או יותר סרטונים. כולם יותאמו ל-1280×720 עם שוליים, ולכן כדאי שכל הקטעים יהיו עם פסקול.",
+      outputName: () => "merged.mp4",
+      buildArgs: (names, out) => {
+        const args = [];
+        names.forEach((n) => args.push("-i", n));
+        const parts = names.map((_, i) => `[${i}:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v${i}]`).join(";");
+        const chains = names.map((_, i) => `[v${i}][${i}:a]`).join("");
+        const filter = `${parts};${chains}concat=n=${names.length}:v=1:a=1[v][a]`;
+        args.push("-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-vcodec", "libx264", "-crf", "23", "-preset", "veryfast", "-c:a", "aac", out);
+        return args;
+      },
+    }),
+  },
+  {
+    id: "video-watermark",
+    cat: "media",
+    name: "סימן מים על וידאו",
+    desc: "מניח לוגו או תמונה קטנה על הווידאו בפינה שתבחרו.",
+    tags: ["וידאו", "סימן מים", "לוגו", "watermark"],
+    mount: videoTool({
+      accept: "video/*",
+      second: { accept: "image/*", label: "תמונת הלוגו" },
+      hint: "בחרו קובץ וידאו, ואז תמונת PNG עם רקע שקוף (לוגו). אפשר לקבוע גודל ומיקום.",
+      outputName: () => "watermarked.mp4",
+      extraFields: () => {
+        const size = select([["0.1", "קטן (10% מרוחב הווידאו)"], ["0.2", "בינוני (20%)"], ["0.3", "גדול (30%)"]], "0.2", () => {});
+        const p = select(POS, "br", () => {});
+        return { element: h("div", {}, grid(field("גודל הלוגו", size), field("מיקום", p))), value: () => ({ size: size.value, p: p.value }) };
+      },
+      buildArgs: (inName, out, v, secondName) => [
+        "-i", inName, "-i", secondName,
+        "-filter_complex", `[0:v][1:v]overlay=${posExpr(v.p)}:format=auto[v]`,
+        "-map", "[v]", "-map", "0:a?", "-vcodec", "libx264", "-crf", "23", "-preset", "veryfast", "-c:a", "aac", out,
+      ],
+    }),
+  },
+  {
+    id: "video-audio-replace",
+    cat: "media",
+    name: "החלפת פסקול של וידאו",
+    desc: "מחליף את הקול בווידאו בקובץ אודיו אחר — מוזיקה, הקראה או הקלטה חדשה.",
+    tags: ["וידאו", "אודיו", "פסקול"],
+    mount: videoTool({
+      accept: "video/*",
+      second: { accept: "audio/*", label: "קובץ האודיו החדש" },
+      hint: "בחרו קובץ וידאו, ואז קובץ אודיו. האורך ייקבע לפי הקצר מבין השניים.",
+      outputName: () => "replaced.mp4",
+      buildArgs: (inName, out, v, secondName) => [
+        "-i", inName, "-i", secondName,
+        "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", out,
+      ],
+    }),
+  },
+  {
+    id: "images-to-video",
+    cat: "media",
+    name: "תמונות לווידאו",
+    desc: "הופך כמה תמונות לווידאו עם מעברים — מצגת, מוצר או סיפור קצר לרשת.",
+    tags: ["וידאו", "תמונות", "מצגת", "slideshow"],
+    mount: videoTool({
+      accept: "image/*",
+      multiple: true,
+      hint: "בחרו כמה תמונות (לפי הסדר שבו תרצו שיופיעו). כל תמונה תוצג במשך הזמן שתקבעו, והתוצאה תהיה MP4.",
+      outputName: () => "slideshow.mp4",
+      extraFields: () => {
+        const sec = input({ type: "number", value: 2, min: 0.5, max: 30, step: 0.5, dir: "ltr" });
+        const size = select([["1280:720", "16:9 (1280×720)"], ["1080:1080", "ריבוע (1080×1080)"], ["720:1280", "אנכי (720×1280)"]], "1280:720", () => {});
+        return { element: h("div", {}, grid(field("שניות לכל תמונה", sec), field("גודל", size))), value: () => ({ sec: Number(sec.value) || 2, size: size.value }) };
+      },
+      buildArgs: (names, out, v) => {
+        const [w, hgt] = v.size.split(":");
+        const args = [];
+        names.forEach((n) => args.push("-loop", "1", "-t", String(v.sec), "-i", n));
+        const parts = names.map((_, i) => `[${i}:v]scale=${w}:${hgt}:force_original_aspect_ratio=decrease,pad=${w}:${hgt}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v${i}]`).join(";");
+        const chains = names.map((_, i) => `[v${i}]`).join("");
+        args.push("-filter_complex", `${parts};${chains}concat=n=${names.length}:v=1:a=0[v]`, "-map", "[v]", "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-preset", "veryfast", out);
+        return args;
+      },
+    }),
+  },
+];
+
+Object.assign(__exp, { tools });
+} };
+__mods["tools/pdf2.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, button, field, row, grid, select, textarea, toast, downloadBlob, copyBtn, downloadBtn } = __req("assets/core.js");
+const { loadPdfLib } = __req("tools/pdf.js");
+
+let pdfjsPromise = null;
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import("../vendor/pdfjs/pdf.min.mjs")
+      .then((lib) => {
+        lib.GlobalWorkerOptions.workerSrc = "vendor/pdfjs/pdf.worker.min.mjs";
+        return lib;
+      })
+      .catch((e) => {
+        pdfjsPromise = null;
+        throw new Error("טעינת מנוע ה-PDF נכשלה: " + e.message);
+      });
+  }
+  return pdfjsPromise;
+}
+
+async function openPdf(file) {
+  const lib = await loadPdfjs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  return lib.getDocument({ data }).promise;
+}
+
+const kb = (n) => `${(n / 1024).toFixed(0)} ק״ב`;
+
+// קורא טווח עמודים כמו "1-3,5" ומחזיר רשימת מספרים (מתחיל מ-1)
+function parseRange(txt, pageCount) {
+  const set = new Set();
+  for (const part of String(txt).split(",")) {
+    const p = part.trim();
+    if (!p) continue;
+    const m = p.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      const a = Math.min(+m[1], +m[2]), b = Math.max(+m[1], +m[2]);
+      for (let i = a; i <= b; i++) if (i >= 1 && i <= pageCount) set.add(i);
+    } else if (/^\d+$/.test(p) && +p >= 1 && +p <= pageCount) set.add(+p);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+const HEB = /[\u0590-\u05FF]/;
+const FINAL = /[\u05DD\u05DF\u05E5\u05E3\u05DA]/; // ם ן ץ ף ך
+
+// הופך שורה שנשמרה בסדר ויזואלי לסדר קריאה; ספרות ומילים באנגלית נשארות קריאות
+function reverseLine(line) {
+  return line
+    .split("")
+    .reverse()
+    .join("")
+    .replace(/[0-9A-Za-z][0-9A-Za-z.\-_/]*/g, (m) => m.split("").reverse().join(""));
+}
+
+// שורה בעברית שנשמרה הפוך: אותיות סופיות מופיעות בראש המילים
+function looksReversed(line) {
+  if (!HEB.test(line)) return false;
+  let start = 0, end = 0;
+  for (const w of line.split(/\s+/)) {
+    const clean = w.replace(/[^\u0590-\u05FF]/g, "");
+    if (!clean) continue;
+    if (FINAL.test(clean[0])) start++;
+    if (FINAL.test(clean[clean.length - 1])) end++;
+  }
+  return start > end;
+}
+
+function fixHebrewOrder(text, mode = "auto") {
+  if (mode === "keep") return { text, flipped: 0 };
+  let flipped = 0;
+  const lines = text.split("\n").map((line) => {
+    const want = mode === "flip" ? HEB.test(line) : looksReversed(line);
+    if (!want) return line;
+    flipped++;
+    return reverseLine(line);
+  });
+  return { text: lines.join("\n"), flipped };
+}
+
+// מאחד פריטי טקסט של עמוד לשורות קריאות
+function pageText(items) {
+  let text = "";
+  for (const it of items) {
+    if (typeof it.str !== "string") continue;
+    text += it.str;
+    if (it.hasEOL) text += "\n";
+  }
+  return text.replace(/[ \t]+\n/g, "\n").trim();
+}
+
+const tools = [
+  {
+    id: "pdf-to-text",
+    cat: "pdf",
+    name: "חילוץ טקסט מ-PDF",
+    desc: "מוציא את הטקסט מקובץ PDF לטקסט שאפשר להעתיק, לחפש ולערוך — כולל עברית.",
+    tags: ["pdf", "טקסט", "חילוץ", "המרה", "עברית"],
+    mount(root) {
+      let file = null, pageCount = 0;
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const range = input({ placeholder: "ריק = כל העמודים. לדוגמה: 1-3,5" });
+      const dir = select([["auto", "אוטומטי (מזהה עברית הפוכה)"], ["keep", "כמו בקובץ"], ["flip", "היפוך כל שורה עברית"]], "auto", () => {});
+      const res = textarea({ rows: 16, placeholder: "הטקסט שיחולץ יופיע כאן" });
+      const picker = h("input", { type: "file", accept: "application/pdf", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        info.textContent = "קורא את הקובץ…";
+        try {
+          const doc = await openPdf(file);
+          pageCount = doc.numPages;
+          info.textContent = `${file.name} — ${pageCount} עמודים, ${kb(file.size)}`;
+          doc.destroy();
+        } catch (e) {
+          info.textContent = "שגיאה בקריאת הקובץ: " + e.message;
+        }
+      });
+      const run = async () => {
+        if (!file) return toast("בחרו קובץ קודם", "bad");
+        status.textContent = "מחלץ טקסט…";
+        res.value = "";
+        try {
+          const doc = await openPdf(file);
+          const pages = range.value.trim() ? parseRange(range.value, doc.numPages) : Array.from({ length: doc.numPages }, (_, i) => i + 1);
+          if (!pages.length) { status.textContent = "לא נמצאו עמודים תקינים."; doc.destroy(); return; }
+          const chunks = [];
+          for (const n of pages) {
+            const page = await doc.getPage(n);
+            const content = await page.getTextContent();
+            const txt = pageText(content.items);
+            chunks.push(`— עמוד ${n} —\n${txt}`);
+            status.textContent = `מחלץ… עמוד ${n} מתוך ${pages.length + pages[0] - 1}`;
+          }
+          doc.destroy();
+          const fixed = fixHebrewOrder(chunks.join("\n\n"), dir.value);
+          res.value = fixed.text;
+          const chars = res.value.replace(/\s/g, "").length;
+          status.textContent = chars
+            ? `בוצע. ${chars.toLocaleString("he-IL")} תווים מ-${pages.length} עמודים${fixed.flipped ? ` (${fixed.flipped} שורות עבריות הופכו לסדר קריאה)` : ""}.`
+            : "לא נמצא טקסט. ייתכן שזה PDF סרוק (תמונה) — המירו אותו לתמונות ואז הריצו עליהן את כלי זיהוי הטקסט (OCR).";
+        } catch (e) {
+          status.textContent = "שגיאה: " + e.message;
+        }
+      };
+      root.append(
+        h("div", { class: "panel" }, field("קובץ PDF", picker), info, grid(field("טווח עמודים", range, "ריק = כל העמודים"), field("סדר הטקסט", dir)), row(button("חילוץ טקסט", run)), status),
+        h("div", { class: "panel" }, res, row(copyBtn(() => res.value), downloadBtn(() => res.value, "pdf-text.txt"))),
+        h("div", { class: "note", text: "הקובץ מעובד בדפדפן שלכם (מנוע pdf.js בקוד פתוח) ולא נשלח לשום מקום. PDF שנבנה מימין לשמאל שומר לפעמים את האותיות בסדר הפוך; הכלי מזהה את זה לפי אותיות סופיות ומחזיר את סדר הקריאה. שורה קצרה בלי אות סופית עלולה להישאר הפוכה — אז בוחרים ״היפוך כל שורה עברית״." }),
+      );
+    },
+  },
+  {
+    id: "pdf-to-images",
+    cat: "pdf",
+    name: "המרת PDF לתמונות",
+    desc: "הופך כל עמוד בתדריך או בחשבונית לתמונת PNG — נוח לשליחה בוואטסאפ או לתצוגה בטלפון.",
+    tags: ["pdf", "תמונות", "png", "המרה"],
+    mount(root) {
+      let file = null, pageCount = 0;
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const range = input({ placeholder: "ריק = כל העמודים. לדוגמה: 1-3" });
+      const quality = select([["1", "רגיל (72 DPI)"], ["2", "טוב (144 DPI)"], ["3", "גבוה (216 DPI)"]], "2", () => {});
+      const result = h("div");
+      const picker = h("input", { type: "file", accept: "application/pdf", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        info.textContent = "קורא את הקובץ…";
+        try {
+          const doc = await openPdf(file);
+          pageCount = doc.numPages;
+          info.textContent = `${file.name} — ${pageCount} עמודים, ${kb(file.size)}`;
+          doc.destroy();
+        } catch (e) {
+          info.textContent = "שגיאה בקריאת הקובץ: " + e.message;
+        }
+      });
+      let made = [];
+      const run = async () => {
+        if (!file) return toast("בחרו קובץ קודם", "bad");
+        result.replaceChildren();
+        made = [];
+        const scale = Number(quality.value);
+        try {
+          const doc = await openPdf(file);
+          const pages = range.value.trim() ? parseRange(range.value, doc.numPages) : Array.from({ length: doc.numPages }, (_, i) => i + 1);
+          if (!pages.length) { status.textContent = "לא נמצאו עמודים תקינים."; doc.destroy(); return; }
+          const cards = [];
+          for (const n of pages) {
+            status.textContent = `ממיר… עמוד ${n} (${pages.indexOf(n) + 1} מתוך ${pages.length})`;
+            const page = await doc.getPage(n);
+            const viewport = page.getViewport({ scale });
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+            const name = `page-${String(n).padStart(2, "0")}.png`;
+            made.push({ name, blob });
+            const url = URL.createObjectURL(blob);
+            cards.push(h("div", { class: "panel", style: "padding:10px" },
+              h("img", { src: url, style: "width:100%;border-radius:8px;border:1px solid var(--line)" }),
+              row(h("span", { class: "hint", text: `${name} · ${kb(blob.size)}` }), button("הורדה", () => downloadBlob(name, blob), "ghost"))));
+            result.replaceChildren(h("div", { class: "cards", style: "grid-template-columns:repeat(auto-fill,minmax(240px,1fr))" }, ...cards));
+          }
+          doc.destroy();
+          const all = h("button", { class: "btn primary", onclick: () => made.forEach((m, i) => setTimeout(() => downloadBlob(m.name, m.blob), i * 350)) }, `הורדת כל ${made.length} התמונות`);
+          result.append(h("div", { class: "panel" }, row(all, h("span", { class: "hint", text: "הדפדפן ישמור אותן אחת אחרי השנייה" }))));
+          status.textContent = made.length === 1 ? "בוצע. תמונה אחת." : `בוצע. ${made.length} תמונות.`;
+        } catch (e) {
+          status.textContent = "שגיאה: " + e.message;
+        }
+      };
+      root.append(
+        h("div", { class: "panel" }, field("קובץ PDF", picker), info, grid(field("טווח עמודים", range, "ריק = כל העמודים"), field("איכות", quality)), row(button("המרה לתמונות", run)), status),
+        result,
+        h("div", { class: "note", text: "ההמרה רצה בדפדפן שלכם ולא נשלחת לשום מקום. PDF סרוק יוצא כתמונה — אפשר להריץ עליה אחר כך את כלי זיהוי הטקסט (OCR)." }),
+      );
+    },
+  },
+  {
+    id: "pdf-reorder",
+    cat: "pdf",
+    name: "סידור מחדש ומחיקת עמודים",
+    desc: "מסדר מחדש את עמודי ה-PDF לפי הסדר שתכתבו, ומאפשר למחוק עמודים — בלי להעלות את הקובץ.",
+    tags: ["pdf", "עמודים", "סדר", "מחיקה"],
+    mount(root) {
+      let file = null, pageCount = 0;
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const order = input({ placeholder: "לדוגמה: 3,1,2,5-7" });
+      const picker = h("input", { type: "file", accept: "application/pdf", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        info.textContent = "קורא את הקובץ…";
+        try {
+          const { PDFDocument } = await loadPdfLib();
+          const doc = await PDFDocument.load(await file.arrayBuffer());
+          pageCount = doc.getPageCount();
+          info.textContent = `${file.name} — ${pageCount} עמודים, ${kb(file.size)}`;
+          order.value = `1-${pageCount}`;
+        } catch (e) { info.textContent = "שגיאה בקריאת הקובץ: " + e.message; }
+      });
+      // כמו parseRange אבל שומר על הסדר שנכתב
+      const orderedPages = (txt) => {
+        const list = [];
+        for (const part of String(txt).split(",")) {
+          const p = part.trim();
+          if (!p) continue;
+          const m = p.match(/^(\d+)\s*-\s*(\d+)$/);
+          if (m) {
+            const a = +m[1], b = +m[2], step = a <= b ? 1 : -1;
+            for (let i = a; step > 0 ? i <= b : i >= b; i += step) if (i >= 1 && i <= pageCount) list.push(i);
+          } else if (/^\d+$/.test(p) && +p >= 1 && +p <= pageCount) list.push(+p);
+        }
+        return list;
+      };
+      const run = async () => {
+        if (!file) return toast("בחרו קובץ קודם", "bad");
+        const pages = orderedPages(order.value);
+        if (!pages.length) return toast("לא נמצאו עמודים תקינים", "bad");
+        status.textContent = "מסדר…";
+        try {
+          const { PDFDocument } = await loadPdfLib();
+          const src = await PDFDocument.load(await file.arrayBuffer());
+          const out = await PDFDocument.create();
+          const copied = await out.copyPages(src, pages.map((n) => n - 1));
+          copied.forEach((p) => out.addPage(p));
+          const bytes = await out.save();
+          downloadBlob("reordered.pdf", new Blob([bytes], { type: "application/pdf" }));
+          status.textContent = `בוצע. ${pages.length} עמודים בסדר החדש: ${pages.join(", ")}`;
+        } catch (e) { status.textContent = "שגיאה: " + e.message; }
+      };
+      root.append(h("div", { class: "panel" }, field("קובץ PDF", picker), info,
+        field("סדר העמודים", order, "כתבו את המספרים בסדר הרצוי, או טווחים. עמוד שלא כתבתם — נמחק מהעותק."),
+        row(button("סידור והורדה", run)), status),
+        h("div", { class: "note", text: "הקובץ מעובד בדפדפן שלכם ולא נשלח לשום מקום. הקובץ המקורי לא משתנה — מתקבל עותק חדש." }));
+    },
+  },
+  {
+    id: "pdf-compress",
+    cat: "pdf",
+    name: "כיווץ PDF",
+    desc: "מקטין את נפח ה-PDF על ידי הפיכת העמודים לתמונות באיכות שתבחרו — מצוין לסריקות ולמצגות כבדות.",
+    tags: ["pdf", "כיווץ", "compress", "גודל"],
+    mount(root) {
+      let file = null, pageCount = 0;
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const quality = select([["0.85", "איכות גבוהה (קובץ גדול יותר)"], ["0.7", "מאוזן"], ["0.5", "קובץ קטן (איכות בינונית)"], ["0.35", "הכי קטן (טקסט עלול להיטשטש)"]], "0.7", () => {});
+      const picker = h("input", { type: "file", accept: "application/pdf", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        info.textContent = "קורא את הקובץ…";
+        try {
+          const doc = await openPdf(file);
+          pageCount = doc.numPages;
+          info.textContent = `${file.name} — ${pageCount} עמודים, ${kb(file.size)}`;
+          doc.destroy();
+        } catch (e) { info.textContent = "שגיאה בקריאת הקובץ: " + e.message; }
+      });
+      const run = async () => {
+        if (!file) return toast("בחרו קובץ קודם", "bad");
+        status.textContent = "מכווץ…";
+        try {
+          const q = Number(quality.value);
+          const { PDFDocument } = await loadPdfLib();
+          const doc = await openPdf(file);
+          const out = await PDFDocument.create();
+          for (let n = 1; n <= doc.numPages; n++) {
+            status.textContent = `מכווץ… עמוד ${n} מתוך ${doc.numPages}`;
+            const page = await doc.getPage(n);
+            const base = page.getViewport({ scale: 1 });
+            const viewport = page.getViewport({ scale: 2 });
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", q));
+            const jpg = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+            const p = out.addPage([base.width, base.height]);
+            p.drawImage(jpg, { x: 0, y: 0, width: base.width, height: base.height });
+          }
+          doc.destroy();
+          const bytes = await out.save();
+          const before = file.size, after = bytes.length;
+          const saved = Math.round((1 - after / before) * 100);
+          downloadBlob("compressed.pdf", new Blob([bytes], { type: "application/pdf" }));
+          status.textContent = saved > 0
+            ? `בוצע. ${kb(before)} → ${kb(after)} (חסכון של ${saved}%).`
+            : `בוצע, אבל הקובץ לא קטן (${kb(before)} → ${kb(after)}). נסו איכות נמוכה יותר.`;
+        } catch (e) {
+          status.textContent = "שגיאה: " + e.message;
+        }
+      };
+      root.append(
+        h("div", { class: "panel" }, field("קובץ PDF", picker), info, field("איכות", quality), row(button("כיווץ והורדה", run)), status),
+        h("div", { class: "note", text: "הכיווץ הופך כל עמוד לתמונה ולכן הטקסט לא יישאר ניתן לבחירה או לחיפוש. הוא מתאים במיוחד ל-PDF סרוק או לתמונות; אם הקובץ כבר קטן — הוא עלול דווקא לגדול. הכול רץ בדפדפן." }),
+      );
+    },
+  },
+];
+
+Object.assign(__exp, { reverseLine, looksReversed, fixHebrewOrder, tools });
+} };
+__mods["tools/image2.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, button, field, row, grid, select, toast, downloadBlob } = __req("assets/core.js");
+
+const tools = [
+  {
+    id: "image-collage",
+    cat: "image",
+    name: "קולאז' מתמונות",
+    desc: "מדביק כמה תמונות לתמונה אחת מסודרת — לרשת, למוצר או לסיכום טיול.",
+    tags: ["תמונות", "קולאז'", "collage", "רשת"],
+    mount(root) {
+      let files = [];
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const cols = select([["2", "2 תמונות בשורה"], ["3", "3 בשורה"], ["4", "4 בשורה"]], "2", () => {});
+      const width = select([["1200", "1200 פיקסלים"], ["1600", "1600"], ["2000", "2000"]], "1200", () => {});
+      const gap = select([["0", "בלי רווח"], ["8", "רווח קטן"], ["20", "רווח גדול"]], "8", () => {});
+      const bg = select([["#ffffff", "רקע לבן"], ["#000000", "רקע שחור"], ["#f2f4f8", "רקע אפור בהיר"]], "#ffffff", () => {});
+      const result = h("div");
+      const picker = h("input", { type: "file", accept: "image/*", class: "input", multiple: "" });
+      picker.addEventListener("change", () => {
+        files = [...picker.files];
+        info.textContent = files.length ? `${files.length} תמונות נבחרו` : "";
+      });
+      const loadImg = (file) => new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("לא ניתן לקרוא את " + file.name)); };
+        img.src = url;
+      });
+      const run = async () => {
+        if (files.length < 2) return toast("בחרו לפחות שתי תמונות", "bad");
+        status.textContent = "מרכיב קולאז'…";
+        result.replaceChildren();
+        try {
+          const imgs = [];
+          for (const f of files) imgs.push(await loadImg(f));
+          const n = Number(cols.value);
+          const W = Number(width.value);
+          const g = Number(gap.value);
+          const cellW = Math.floor((W - g * (n + 1)) / n);
+          // גובה התא לפי התמונה הגבוהה ביותר ביחס לרוחב התא
+          const cellH = Math.max(...imgs.map((im) => Math.round((im.height / im.width) * cellW)));
+          const rows = Math.ceil(imgs.length / n);
+          const H = g + rows * (cellH + g);
+          const canvas = document.createElement("canvas");
+          canvas.width = W;
+          canvas.height = H;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = bg.value;
+          ctx.fillRect(0, 0, W, H);
+          imgs.forEach((im, i) => {
+            const r = Math.floor(i / n), c = i % n;
+            const x = g + c * (cellW + g), y = g + r * (cellH + g);
+            const scale = Math.min(cellW / im.width, cellH / im.height);
+            const dw = Math.round(im.width * scale), dh = Math.round(im.height * scale);
+            ctx.drawImage(im, x + Math.round((cellW - dw) / 2), y + Math.round((cellH - dh) / 2), dw, dh);
+          });
+          const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+          const url = URL.createObjectURL(blob);
+          result.append(
+            h("img", { src: url, style: "max-width:100%;border-radius:12px;margin-top:12px" }),
+            row(button("הורדה", () => downloadBlob("collage.png", blob)), h("span", { class: "hint", text: `${W}×${H} · ${(blob.size / 1024).toFixed(0)} ק״ב` })),
+          );
+          status.textContent = `בוצע. ${imgs.length} תמונות בקולאז'.`;
+        } catch (e) {
+          status.textContent = "שגיאה: " + e.message;
+        }
+      };
+      root.append(
+        h("div", { class: "panel" }, field("תמונות (אפשר לבחור כמה)", picker), info,
+          grid(field("עמודות", cols), field("רוחב התמונה", width)),
+          grid(field("רווח בין תמונות", gap), field("צבע רקע", bg)),
+          row(button("יצירת קולאז'", run)), status),
+        h("div", { class: "panel" }, h("h3", { text: "התוצאה" }), result),
+        h("div", { class: "note", text: "התמונות נשארות במחשב שלכם — הקולאז' נבנה בדפדפן ולא נשלח לשום מקום." }),
+      );
+    },
+  },
+];
+
+Object.assign(__exp, { tools });
+} };
+__mods["tools/image3.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, button, field, row, grid, select, toast, downloadBlob } = __req("assets/core.js");
+
+const loadImg = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("לא ניתן לקרוא את " + file.name)); };
+  img.src = url;
+});
+
+const kb = (n) => `${(n / 1024).toFixed(0)} ק״ב`;
+
+const tools = [
+  {
+    id: "image-batch-resize",
+    cat: "image",
+    name: "שינוי גודל באצווה",
+    desc: "מקטין סדרה שלמה של תמונות בבת אחת — לאוסף תמונות למייל, לאתר או לוואטסאפ.",
+    tags: ["תמונות", "אצווה", "גודל", "כיווץ"],
+    mount(root) {
+      let files = [];
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const maxW = select([["1920", "1920 פיקסלים"], ["1280", "1280"], ["1024", "1024"], ["800", "800"], ["640", "640"]], "1280", () => {});
+      const quality = select([["0.85", "איכות גבוהה"], ["0.7", "מאוזן"], ["0.55", "קובץ קטן"]], "0.7", () => {});
+      const result = h("div");
+      const picker = h("input", { type: "file", accept: "image/*", class: "input", multiple: "" });
+      picker.addEventListener("change", () => {
+        files = [...picker.files];
+        info.textContent = files.length ? `${files.length} תמונות נבחרו` : "";
+      });
+      const run = async () => {
+        if (!files.length) return toast("בחרו תמונות קודם", "bad");
+        result.replaceChildren();
+        const made = [];
+        const cards = [];
+        let before = 0, after = 0;
+        try {
+          for (let i = 0; i < files.length; i++) {
+            status.textContent = `מעבד… ${i + 1} מתוך ${files.length}`;
+            const f = files[i];
+            const img = await loadImg(f);
+            const limit = Number(maxW.value);
+            const scale = Math.min(1, limit / img.width);
+            const w = Math.max(1, Math.round(img.width * scale));
+            const ht = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = ht;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, ht);
+            const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", Number(quality.value)));
+            const name = f.name.replace(/\.[^.]+$/, "") + `-${w}.jpg`;
+            made.push({ name, blob });
+            before += f.size;
+            after += blob.size;
+            const url = URL.createObjectURL(blob);
+            cards.push(h("div", { class: "panel", style: "padding:10px" },
+              h("img", { src: url, style: "width:100%;border-radius:8px" }),
+              row(h("span", { class: "hint", text: `${name} · ${kb(blob.size)}` }), button("הורדה", () => downloadBlob(name, blob), "ghost"))));
+            result.replaceChildren(h("div", { class: "cards", style: "grid-template-columns:repeat(auto-fill,minmax(200px,1fr))" }, ...cards));
+          }
+          const saved = before ? Math.round((1 - after / before) * 100) : 0;
+          result.append(h("div", { class: "panel" }, row(
+            h("button", { class: "btn primary", onclick: () => made.forEach((m, i) => setTimeout(() => downloadBlob(m.name, m.blob), i * 350)) }, `הורדת כל ${made.length} התמונות`),
+            h("span", { class: "hint", text: saved > 0 ? `ביחד ${kb(after)} במקום ${kb(before)} — חסכון של ${saved}%` : "התמונות היו קטנות מהמגבלה ולכן לא נחסך מקום" }),
+          )));
+          status.textContent = `בוצע. ${made.length} תמונות.`;
+        } catch (e) {
+          status.textContent = "שגיאה: " + e.message;
+        }
+      };
+      root.append(
+        h("div", { class: "panel" }, field("תמונות (אפשר לבחור כמה)", picker), info,
+          grid(field("רוחב מקסימלי", maxW), field("איכות", quality)),
+          row(button("שינוי גודל לכולן", run)), status),
+        result,
+        h("div", { class: "note", text: "התמונות מעובדות בדפדפן שלכם ולא נשלחות לשום מקום. הפלט הוא JPEG; תמונות קטנות מהרוחב המקסימלי נשארות בגודלן המקורי." }),
+      );
+    },
+  },
+  {
+    id: "image-adjust",
+    cat: "image",
+    name: "תיקון בהירות, ניגודיות ורוויה",
+    desc: "מתקן תמונה כהה, דהויה או עם צבעים חלשים, ורואה את השינוי בזמן אמת.",
+    tags: ["תמונות", "בהירות", "ניגודיות", "צבע"],
+    mount(root) {
+      let file = null, img = null;
+      const status = h("div", { class: "note" });
+      const preview = h("img", { style: "max-width:100%;border-radius:12px;display:none" });
+      const bri = input({ type: "range", min: 50, max: 150, value: 100 });
+      const con = input({ type: "range", min: 50, max: 150, value: 100 });
+      const sat = input({ type: "range", min: 0, max: 200, value: 100 });
+      const gray = select([["0", "צבע רגיל"], ["1", "שחור לבן"]], "0", () => draw());
+      const filterCss = () => `brightness(${bri.value}%) contrast(${con.value}%) saturate(${sat.value}%)${gray.value === "1" ? " grayscale(100%)" : ""}`;
+      const draw = () => {
+        if (!img) return;
+        preview.style.filter = filterCss();
+      };
+      [bri, con, sat].forEach((el) => el.addEventListener("input", draw));
+      const picker = h("input", { type: "file", accept: "image/*", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        try {
+          img = await loadImg(file);
+          preview.src = img.src;
+          preview.style.display = "block";
+          preview.style.filter = filterCss();
+          status.textContent = `${file.name} — ${img.width}×${img.height}, ${kb(file.size)}`;
+        } catch (e) { status.textContent = "שגיאה: " + e.message; }
+      });
+      const run = async () => {
+        if (!img) return toast("בחרו תמונה קודם", "bad");
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d");
+        ctx.filter = filterCss();
+        ctx.drawImage(img, 0, 0);
+        const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+        downloadBlob(file.name.replace(/\.[^.]+$/, "") + "-fixed.png", blob);
+        status.textContent = `בוצע. ${img.width}×${img.height} · ${kb(blob.size)}`;
+      };
+      root.append(
+        h("div", { class: "panel" }, field("תמונה", picker), status,
+          grid(field("בהירות", bri), field("ניגודיות", con)), grid(field("רוויה", sat), field("צבע", gray)),
+          row(button("שמירה כ-PNG", run))),
+        h("div", { class: "panel" }, h("h3", { text: "תצוגה מקדימה" }), preview),
+        h("div", { class: "note", text: "התמונה נשארת במחשב שלכם. התצוגה המקדימה מציגה את השינוי בזמן אמת, והשמירה מייצרת PNG חדש." }),
+      );
+    },
+  },
+];
+
+Object.assign(__exp, { tools });
+} };
+__mods["tools/video5.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, button, field, row, grid, select, toast, downloadBlob } = __req("assets/core.js");
+const { videoTool, getFFmpeg } = __req("tools/video.js");
+
+const ext = (name) => (name.match(/\.([a-z0-9]+)$/i) || [, "bin"])[1].toLowerCase();
+const kb = (n) => `${(n / 1024).toFixed(0)} ק״ב`;
+
+/* ================= כתוביות ================= */
+
+// "00:01:02,500" או "01:02.500" או "62.5" → שניות
+function toSeconds(ts) {
+  const t = String(ts).trim().replace(",", ".");
+  const parts = t.split(":").map((x) => Number(x));
+  if (parts.some((n) => !isFinite(n))) return NaN;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0];
+}
+
+const stripTags = (s) =>
+  String(s)
+    .replace(/<[^>]+>/g, "")
+    .replace(/\{\\[^}]*\}/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+
+// קורא SRT או VTT ומחזיר [{start, end, text}]
+function parseSubtitles(text) {
+  const norm = String(text).replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "");
+  const cues = [];
+  for (const block of norm.split(/\n{2,}/)) {
+    const lines = block.split("\n").filter((l) => l.trim() !== "");
+    if (!lines.length) continue;
+    if (/^WEBVTT/i.test(lines[0])) continue;
+    let i = 0;
+    if (!lines[0].includes("-->")) i = 1;
+    const timeLine = lines[i];
+    if (!timeLine || !timeLine.includes("-->")) continue;
+    const m = timeLine.match(/(\d{1,3}:\d{2}:\d{2}[.,]\d{1,3}|\d{1,3}:\d{2}[.,]\d{1,3})\s*-->\s*(\d{1,3}:\d{2}:\d{2}[.,]\d{1,3}|\d{1,3}:\d{2}[.,]\d{1,3})/);
+    if (!m) continue;
+    const start = toSeconds(m[1]);
+    const end = toSeconds(m[2]);
+    if (!isFinite(start) || !isFinite(end) || end <= start) continue;
+    const body = lines.slice(i + 1).map(stripTags).filter(Boolean);
+    if (!body.length) continue;
+    cues.push({ start, end, text: body.join("\n") });
+  }
+  return cues.sort((a, b) => a.start - b.start);
+}
+
+// פיצול שורה לרוחב מקסימלי, לפי מדידת טקסט על הקנבס
+function wrapLines(measure, text, maxWidth) {
+  const out = [];
+  for (const raw of String(text).split("\n")) {
+    const words = raw.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) continue;
+    let line = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = line + " " + words[i];
+      if (measure(test) <= maxWidth) line = test;
+      else { out.push(line); line = words[i]; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+// בונה מסגרת overlay לכל כתובית: enable=between(t,start,end)
+function subtitleFilter(cues, { margin = 24 } = {}) {
+  const parts = [];
+  let prev = "0:v";
+  cues.forEach((c, i) => {
+    const label = `s${i + 1}`;
+    const y = c.position === "top" ? String(margin) : `H-h-${margin}`;
+    parts.push(`[${prev}][${i + 1}:v]overlay=0:${y}:enable='between(t,${c.start.toFixed(3)},${c.end.toFixed(3)})'[${label}]`);
+    prev = label;
+  });
+  return { filter: parts.join(";"), last: prev };
+}
+
+const HEBREW = /[\u0590-\u05FF]/;
+
+function drawCue(cue, opts) {
+  const { width, height, sizeFactor, style } = opts;
+  const fontSize = Math.max(14, Math.round(height * sizeFactor));
+  const lineHeight = Math.round(fontSize * 1.28);
+  const pad = Math.round(fontSize * 0.36);
+  const probe = document.createElement("canvas").getContext("2d");
+  const font = `bold ${fontSize}px "Heebo", "Rubik", "Segoe UI", Arial, sans-serif`;
+  probe.font = font;
+  const maxWidth = width * 0.9;
+  const lines = wrapLines((s) => probe.measureText(s).width, cue.text, maxWidth);
+  const shown = lines.slice(0, 4);
+  const bandHeight = Math.min(height, shown.length * lineHeight + pad * 2);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = bandHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  if (style === "band") {
+    ctx.fillStyle = "rgba(0,0,0,0.62)";
+    const r = Math.min(18, pad * 1.4);
+    const x0 = Math.round(width * 0.03), y0 = 2;
+    const w = width - x0 * 2, hh = bandHeight - 4;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0);
+    ctx.arcTo(x0 + w, y0, x0 + w, y0 + hh, r);
+    ctx.arcTo(x0 + w, y0 + hh, x0, y0 + hh, r);
+    ctx.arcTo(x0, y0 + hh, x0, y0, r);
+    ctx.arcTo(x0, y0, x0 + w, y0, r);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  shown.forEach((line, i) => {
+    const y = pad + lineHeight * i + lineHeight / 2;
+    ctx.direction = HEBREW.test(line) ? "rtl" : "ltr";
+    if (style === "outline") {
+      ctx.lineJoin = "round";
+      ctx.miterLimit = 2;
+      ctx.lineWidth = Math.max(3, fontSize * 0.16);
+      ctx.strokeStyle = "rgba(0,0,0,0.9)";
+      ctx.strokeText(line, width / 2, y, maxWidth);
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(line, width / 2, y, maxWidth);
+  });
+  return canvas;
+}
+
+function videoMeta(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.onloadedmetadata = () => {
+      const meta = { width: v.videoWidth, height: v.videoHeight, duration: v.duration };
+      URL.revokeObjectURL(url);
+      if (!meta.width || !meta.height) reject(new Error("לא ניתן לקרוא את מידות הווידאו"));
+      else resolve(meta);
+    };
+    v.onerror = () => { URL.revokeObjectURL(url); reject(new Error("הדפדפן לא הצליח לקרוא את קובץ הווידאו")); };
+    v.src = url;
+  });
+}
+
+function subtitlesTool() {
+  return (root) => {
+    let videoFile = null, subText = "", meta = null;
+    const status = h("div", { class: "note" });
+    const log = h("div", { class: "out mono", style: "max-height:140px;overflow:auto;font-size:.78rem;display:none" });
+    const result = h("div");
+    const info = h("div", { class: "note" });
+    const runBtn = button("צריבת כתוביות", run);
+    runBtn.disabled = true;
+
+    const size = select([["0.035", "קטן"], ["0.048", "בינוני"], ["0.065", "גדול"]], "0.048", () => {});
+    const style = select([["band", "רצועה כהה מאחורי הטקסט"], ["outline", "מתאר (בלי רצועה)"]], "band", () => {});
+    const position = select([["bottom", "למטה"], ["top", "למעלה"]], "bottom", () => {});
+
+    const videoInp = h("input", { type: "file", accept: "video/*", class: "input" });
+    const subInp = h("input", { type: "file", accept: ".srt,.vtt,text/plain", class: "input" });
+
+    const refresh = () => {
+      runBtn.disabled = !(videoFile && subText.trim());
+    };
+
+    videoInp.addEventListener("change", async () => {
+      videoFile = videoInp.files[0] || null;
+      meta = null;
+      info.textContent = videoFile ? "קורא את הווידאו…" : "";
+      if (videoFile) {
+        try {
+          meta = await videoMeta(videoFile);
+          info.textContent = `${videoFile.name} · ${meta.width}×${meta.height} · ${Math.round(meta.duration)} שניות`;
+        } catch (e) { info.textContent = "שגיאה: " + e.message; videoFile = null; }
+      }
+      refresh();
+    });
+
+    subInp.addEventListener("change", async () => {
+      const f = subInp.files[0];
+      subText = f ? await f.text() : "";
+      const cues = subText ? parseSubtitles(subText) : [];
+      status.textContent = cues.length
+        ? `${cues.length} כתוביות נקראו (${cues[0].start.toFixed(1)}–${cues[cues.length - 1].end.toFixed(1)} שניות)`
+        : subText ? "לא נמצאו כתוביות בקובץ — בדקו שזה SRT או VTT תקין" : "";
+      refresh();
+    });
+
+    async function run() {
+      if (!videoFile || !subText) return toast("בחרו וידאו וקובץ כתוביות", "bad");
+      const cues = parseSubtitles(subText);
+      if (!cues.length) return toast("לא נמצאו כתוביות בקובץ", "bad");
+      if (cues.length > 120) return toast("יותר מדי כתוביות (מעל 120) — עיבוד בדפדפן ייתקע. פצלו את הסרטון.", "bad");
+      runBtn.disabled = true;
+      result.replaceChildren();
+      log.style.display = "none";
+      log.textContent = "";
+      const started = Date.now();
+      try {
+        const ff = await getFFmpeg((msg, isLog) => {
+          if (isLog) { log.style.display = "block"; log.textContent = (log.textContent + "\n" + msg).slice(-4000); }
+          else status.textContent = msg;
+        });
+        const m = meta || (await videoMeta(videoFile));
+        const inName = "input." + ext(videoFile.name);
+        await ff.writeFile(inName, new Uint8Array(await videoFile.arrayBuffer()));
+
+        const opts = {
+          width: m.width,
+          height: m.height,
+          sizeFactor: Number(size.value),
+          style: style.value,
+          position: position.value,
+          maxCues: 120,
+        };
+        const placed = cues.map((c) => ({ ...c, position: opts.position }));
+        const names = [];
+        for (let i = 0; i < placed.length; i++) {
+          status.textContent = `מצייר כתובית ${i + 1} מתוך ${placed.length}…`;
+          const canvas = drawCue(placed[i], opts);
+          const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+          const nm = `cue${i}.png`;
+          await ff.writeFile(nm, new Uint8Array(await blob.arrayBuffer()));
+          names.push(nm);
+        }
+        const { filter, last } = subtitleFilter(placed, { margin: Math.round(m.height * 0.04) });
+        const args = ["-i", inName];
+        names.forEach((n) => args.push("-i", n));
+        args.push(
+          "-filter_complex", filter,
+          "-map", `[${last}]`, "-map", "0:a?",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "128k", "subtitled.mp4",
+        );
+        status.textContent = "צורב כתוביות… (בדפדפן, בלי העלאה)";
+        const code = await ff.exec(args);
+        if (code !== 0) throw new Error("הפקודה נכשלה (קוד " + code + "). ראו את הלוג למטה.");
+        const data = await ff.readFile("subtitled.mp4");
+        const blob = new Blob([data], { type: "video/mp4" });
+        const url = URL.createObjectURL(blob);
+        result.replaceChildren(
+          h("video", { src: url, controls: "", style: "width:100%;border-radius:12px;margin-top:12px" }),
+          row(button("הורדה", () => downloadBlob("subtitled.mp4", blob)), h("span", { class: "hint", text: `${kb(blob.size)} · ${Math.round((Date.now() - started) / 1000)} שניות` })),
+        );
+        status.textContent = `בוצע. ${placed.length} כתוביות נצרבו על הסרטון.`;
+      } catch (e) {
+        status.textContent = "שגיאה: " + e.message;
+        log.style.display = "block";
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    root.append(
+      h("div", { class: "panel" },
+        field("קובץ וידאו", videoInp),
+        field("קובץ כתוביות (SRT או VTT)", subInp),
+        info,
+        grid(field("גודל הטקסט", size), field("סגנון", style)),
+        grid(field("מיקום", position)),
+        row(runBtn), status, log),
+      h("div", { class: "panel" }, h("h3", { text: "התוצאה" }), result),
+      h("div", { class: "note", text: "הסרטון והכתוביות נשארים במחשב שלכם; הצריבה רצה בדפדפן (בפעם הראשונה יורד מנוע של ~35MB). הטקסט מצויר כפי שהדפדפן שלכם מצייר עברית — כולל כיווניות נכונה." }),
+    );
+  };
+}
+
+/* ================= חיתוך שקטים ================= */
+
+function parseSilences(logText) {
+  const out = [];
+  let open = null;
+  for (const line of String(logText).split("\n")) {
+    const s = line.match(/silence_start:\s*(-?[\d.]+)/);
+    if (s) { open = Number(s[1]); continue; }
+    const e = line.match(/silence_end:\s*(-?[\d.]+)/);
+    if (e && open !== null) { out.push({ start: Math.max(0, open), end: Number(e[1]) }); open = null; }
+  }
+  if (open !== null) out.push({ start: Math.max(0, open), end: Infinity });
+  return out.filter((s) => s.end > s.start);
+}
+
+function parseDuration(logText) {
+  const m = String(logText).match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if (!m) return 0;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+// ממיר שקטים לרשימת קטעים שמושארים, עם השהיה קטנה מסביב לדיבור
+function segmentsFromSilences(silences, duration, { pad = 0.12, minKeep = 0.18 } = {}) {
+  const list = silences
+    .map((s) => ({ start: Math.max(0, s.start), end: Math.min(duration, isFinite(s.end) ? s.end : duration) }))
+    .filter((s) => s.end > s.start)
+    .sort((a, b) => a.start - b.start);
+  const keep = [];
+  let cursor = 0;
+  for (const s of list) {
+    if (s.start > cursor) keep.push({ start: cursor, end: Math.min(s.start + pad, s.end) });
+    cursor = Math.max(cursor, s.end - pad);
+  }
+  if (cursor < duration) keep.push({ start: cursor, end: duration });
+  const cleaned = keep
+    .map((k) => ({ start: Math.max(0, k.start), end: Math.min(duration, k.end) }))
+    .filter((k) => k.end - k.start >= minKeep);
+  const merged = [];
+  for (const k of cleaned) {
+    const last = merged[merged.length - 1];
+    if (last && k.start - last.end < 0.02) last.end = k.end;
+    else merged.push({ ...k });
+  }
+  return merged;
+}
+
+function silenceFilter(segments, hasVideo) {
+  const parts = [];
+  const labels = [];
+  segments.forEach((s, i) => {
+    const a = s.start.toFixed(3), b = s.end.toFixed(3);
+    if (hasVideo) parts.push(`[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`);
+    parts.push(`[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS[a${i}]`);
+    labels.push(hasVideo ? `[v${i}][a${i}]` : `[a${i}]`);
+  });
+  parts.push(`${labels.join("")}concat=n=${segments.length}:v=${hasVideo ? 1 : 0}:a=1${hasVideo ? "[vout][aout]" : "[aout]"}`);
+  return { filter: parts.join(";"), video: hasVideo ? "vout" : null, audio: "aout" };
+}
+
+function silenceTool() {
+  return (root) => {
+    let file = null;
+    const status = h("div", { class: "note" });
+    const log = h("div", { class: "out mono", style: "max-height:140px;overflow:auto;font-size:.78rem;display:none" });
+    const result = h("div");
+    const threshold = select([["-25", "25dB- — רק שקט מוחלט"], ["-30", "30dB- (מומלץ)"], ["-35", "35dB- — כולל רעש רקע חלש"], ["-45", "45dB- — אגרסיבי"]], "-30", () => {});
+    const minDur = input({ type: "number", value: 0.5, min: 0.2, max: 10, step: 0.1, dir: "ltr" });
+    const pad = input({ type: "number", value: 0.12, min: 0, max: 1, step: 0.02, dir: "ltr" });
+    const kind = select([["video", "וידאו (התמונה נחתכת יחד עם הקול)"], ["audio", "אודיו בלבד"]], "video", () => {});
+    const runBtn = button("הסרת השקטים", run);
+    runBtn.disabled = true;
+
+    const inp = h("input", { type: "file", accept: "video/*,audio/*", class: "input" });
+    inp.addEventListener("change", () => {
+      file = inp.files[0] || null;
+      runBtn.disabled = !file;
+      status.textContent = file ? `${file.name} · ${kb(file.size)} — מוכן` : "";
+    });
+
+    async function run() {
+      if (!file) return toast("בחרו קובץ קודם", "bad");
+      runBtn.disabled = true;
+      result.replaceChildren();
+      log.textContent = "";
+      log.style.display = "none";
+      const started = Date.now();
+      try {
+        const raw = [];
+        const ff = await getFFmpeg((msg, isLog) => {
+          if (isLog) { raw.push(msg); log.style.display = "block"; log.textContent = raw.join("\n").slice(-4000); }
+          else status.textContent = msg;
+        });
+        const isVideo = kind.value === "video";
+        const inName = "input." + ext(file.name);
+        await ff.writeFile(inName, new Uint8Array(await file.arrayBuffer()));
+
+        status.textContent = "מאתר שקטים…";
+        await ff.exec(["-i", inName, "-af", `silencedetect=noise=${threshold.value}dB:d=${minDur.value}`, "-f", "null", "-"]);
+        const detectLog = raw.join("\n");
+        log.textContent = "";
+        const silences = parseSilences(detectLog);
+        const duration = parseDuration(detectLog);
+        if (!duration) throw new Error("לא הצלחתי לקרוא את אורך הקובץ (אולי אין בו פס קול).");
+        const segments = segmentsFromSilences(silences, duration, { pad: Number(pad.value) || 0 });
+        if (silences.length === 0) {
+          status.textContent = "לא נמצאו שקטים בקובץ הזה עם הסף שנבחר. נסו סף גבוה יותר (למשל 25dB-).";
+          return;
+        }
+        if (segments.length > 200) throw new Error("נמצאו יותר מדי קטעים (" + segments.length + "). העלו את אורך השקט המינימלי ונסו שוב.");
+
+        const { filter, video, audio } = silenceFilter(segments, isVideo);
+        const outName = isVideo ? "no-silence.mp4" : "no-silence.mp3";
+        const args = ["-i", inName, "-filter_complex", filter];
+        if (isVideo) {
+          args.push("-map", `[${video}]`, "-map", `[${audio}]`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", outName);
+        } else {
+          args.push("-map", `[${audio}]`, "-acodec", "libmp3lame", "-q:a", "4", outName);
+        }
+        status.textContent = "חותך ומחבר… (בדפדפן, בלי העלאה)";
+        const code = await ff.exec(args);
+        if (code !== 0) throw new Error("הפקודה נכשלה (קוד " + code + "). ראו את הלוג למטה.");
+        const data = await ff.readFile(outName);
+        const blob = new Blob([data], { type: isVideo ? "video/mp4" : "audio/mpeg" });
+        const url = URL.createObjectURL(blob);
+        const removed = Math.max(0, duration - segments.reduce((a, s) => a + (s.end - s.start), 0));
+        result.replaceChildren(
+          isVideo
+            ? h("video", { src: url, controls: "", style: "width:100%;border-radius:12px;margin-top:12px" })
+            : h("audio", { src: url, controls: "", style: "width:100%;margin-top:12px" }),
+          row(button("הורדה", () => downloadBlob(outName, blob)), h("span", { class: "hint", text: `${kb(blob.size)} · ${Math.round((Date.now() - started) / 1000)} שניות` })),
+        );
+        status.textContent = `בוצע. ${silences.length} שקטים, ${segments.length} קטעים נשמרו, ${removed.toFixed(1)} שניות נחתכו מתוך ${duration.toFixed(1)}.`;
+      } catch (e) {
+        status.textContent = "שגיאה: " + e.message;
+        log.style.display = "block";
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    root.append(
+      h("div", { class: "panel" },
+        field("קובץ", inp),
+        grid(field("סוג", kind)),
+        grid(field("סף שקט", threshold), field("אורך שקט מינימלי (שניות)", minDur)),
+        grid(field("השהיה מסביב לדיבור (שניות)", pad, "כמה שקט להשאיר לפני ואחרי כל משפט")),
+        row(runBtn), status, log),
+      h("div", { class: "panel" }, h("h3", { text: "התוצאה" }), result),
+      h("div", { class: "note", text: "הקובץ נשאר במחשב שלכם. הכלי מאתר שקטים, גוזר אותם ומדביק את הקטעים מחדש — בוידאו התמונה נחתכת יחד עם הקול ולכן נדרש קידוד מחדש (איטי יותר)." }),
+    );
+  };
+}
+
+/* ================= GIF ================= */
+
+function canvasFrames(images, { width, height }) {
+  return images.map((img) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    const scale = Math.min(width / img.width, height / img.height);
+    const w = Math.round(img.width * scale);
+    const hh = Math.round(img.height * scale);
+    ctx.drawImage(img, Math.round((width - w) / 2), Math.round((height - hh) / 2), w, hh);
+    return canvas;
+  });
+}
+
+const loadImg = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("לא ניתן לקרוא את " + file.name)); };
+  img.src = url;
+});
+
+const tools = [
+  {
+    id: "video-subtitles",
+    cat: "media",
+    name: "צריבת כתוביות על וידאו",
+    desc: "שם כתוביות SRT או VTT על הסרטון עצמו — הטקסט נצרב בתמונה ונשאר גם בנגן בלי כתוביות.",
+    tags: ["וידאו", "כתוביות", "srt", "vtt", "subtitle"],
+    mount: subtitlesTool(),
+  },
+  {
+    id: "video-cut-silence",
+    cat: "media",
+    name: "חיתוך שקטים מווידאו",
+    desc: "מוציא מהסרטון את כל הקטעים שבהם אין דיבור — שיעור, הקלטת מסך או הרצאה הופכים לקצרים בלי לאבד את הרצף.",
+    tags: ["וידאו", "שקטים", "silence", "קיצור"],
+    mount: silenceTool(),
+  },
+  {
+    id: "gif-to-video",
+    cat: "media",
+    name: "המרת GIF לווידאו",
+    desc: "הופך קובץ GIF ל-MP4 שאפשר לשלוח בוואטסאפ, להעלות לאינסטגרם או לשלב במצגת.",
+    tags: ["gif", "וידאו", "mp4", "המרה"],
+    mount: videoTool({
+      accept: "image/gif",
+      hint: "בחרו קובץ GIF והכלי ימיר אותו ל-MP4 (H.264) בגודל המקורי.",
+      outputName: () => "from-gif.mp4",
+      buildArgs: (inName, out) => [
+        "-i", inName,
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-movflags", "faststart", "-an", out,
+      ],
+    }),
+  },
+  {
+    id: "images-to-gif",
+    cat: "media",
+    name: "תמונות ל-GIF",
+    desc: "הופך כמה תמונות ל-GIF מונפש — מדריך קצר, מוצר מסתובב או מדבקה לצ׳אט.",
+    tags: ["gif", "תמונות", "אנימציה", "מדבקה"],
+    mount: videoTool({
+      accept: "image/*",
+      multiple: true,
+      preview: "image",
+      hint: "בחרו כמה תמונות לפי הסדר שבו הן יופיעו ב-GIF. כולן יותאמו לאותו גודל.",
+      extraFields: () => {
+        const fps = select([["1", "תמונה לשנייה"], ["2", "2 לשנייה"], ["5", "5 לשנייה (חלק)"], ["10", "10 לשנייה"]], "2", () => {});
+        const sizeSel = select([["480", "480 פיקסלים"], ["320", "320"], ["640", "640"], ["800", "800"]], "480", () => {});
+        const loop = select([["0", "חזרה אינסופית"], ["1", "פעם אחת"]], "0", () => {});
+        return {
+          element: h("div", {}, grid(field("קצב", fps), field("רוחב", sizeSel)), grid(field("חזרה", loop))),
+          value: () => ({ fps: fps.value, width: sizeSel.value, loop: loop.value }),
+        };
+      },
+      preFiles: async (ff, files, v) => {
+        const imgs = [];
+        for (const f of files) imgs.push(await loadImg(f));
+        const width = Number(v.width);
+        const ratio = imgs[0].height / imgs[0].width;
+        const height = Math.max(2, Math.round(width * ratio / 2) * 2);
+        const frames = canvasFrames(imgs, { width, height });
+        for (let i = 0; i < frames.length; i++) {
+          const blob = await new Promise((r) => frames[i].toBlob(r, "image/png"));
+          await ff.writeFile(`frame${i}.png`, new Uint8Array(await blob.arrayBuffer()));
+        }
+      },
+      outputName: () => "animation.gif",
+      buildArgs: (inNames, out, v) => [
+        "-framerate", String(v.fps), "-i", "frame%d.png",
+        "-vf", "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+        "-loop", String(v.loop), out,
+      ],
+    }),
+  },
+  {
+    id: "gif-toolkit",
+    cat: "media",
+    name: "עריכת GIF — כיווץ, האצה והיפוך",
+    desc: "מקטין GIF כבד, מאיץ או מאט אותו, או הופך אותו לאחור — בלי להוריד תוכנה.",
+    tags: ["gif", "כיווץ", "מהירות", "היפוך"],
+    mount: videoTool({
+      accept: "image/gif",
+      preview: "image",
+      hint: "בחרו GIF ואת הפעולה. כיווץ מוריד רוחב וקצב פריימים ולכן הקובץ קטן משמעותית.",
+      extraFields: () => {
+        const mode = select([["compress", "כיווץ (הקטנת נפח)"], ["speed", "שינוי מהירות"], ["reverse", "היפוך לאחור"]], "compress", () => {});
+        const width = select([["640", "640 פיקסלים"], ["480", "480"], ["360", "360"], ["240", "240"]], "480", () => {});
+        const fps = select([["10", "10 פריימים לשנייה"], ["15", "15"], ["8", "8"], ["5", "5"]], "10", () => {});
+        const speed = select([["0.5", "חצי מהירות"], ["2", "כפול"], ["3", "3×"], ["4", "4×"]], "2", () => {});
+        return {
+          element: h("div", {}, grid(field("פעולה", mode), field("רוחב (בכיווץ)", width)), grid(field("קצב (בכיווץ)", fps), field("מהירות", speed))),
+          value: () => ({ mode: mode.value, width: width.value, fps: fps.value, speed: speed.value }),
+        };
+      },
+      outputName: () => "edited.gif",
+      buildArgs: (inName, out, v) => {
+        if (v.mode === "reverse") {
+          return ["-i", inName, "-vf", "reverse", "-loop", "0", out];
+        }
+        if (v.mode === "speed") {
+          const s = Number(v.speed);
+          return ["-i", inName, "-vf", `setpts=PTS/${s},split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`, "-loop", "0", out];
+        }
+        return [
+          "-i", inName,
+          "-vf", `fps=${v.fps},scale=${v.width}:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`,
+          "-loop", "0", out,
+        ];
+      },
+    }),
+  },
+];
+
+Object.assign(__exp, { toSeconds, parseSubtitles, wrapLines, subtitleFilter, parseSilences, parseDuration, segmentsFromSilences, silenceFilter, tools });
 } };
 __req("assets/app.js");
 

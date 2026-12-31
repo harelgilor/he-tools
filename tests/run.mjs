@@ -15,6 +15,7 @@ import { parseCron, nextRuns, describeCron } from "../assets/logic/cron.js";
 import { diffJson } from "../assets/logic/jsondiff.js";
 import { tradePnl, workHours, positionSize } from "../assets/logic/trade.js";
 import { reverseLine, looksReversed, fixHebrewOrder } from "../tools/pdf2.js";
+import { toSeconds, parseSubtitles, wrapLines, subtitleFilter, parseSilences, parseDuration, segmentsFromSilences, silenceFilter } from "../tools/video5.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -501,6 +502,86 @@ test("בונה פרומפטים: עובד גם עם Set של טונים (כמו 
 test("בונה פרומפטים: בלי טון אין סעיף טון", () => {
   const t = buildPromptText({ role: "", task: "משימה", context: "", format: "פסקה", customFormat: "", tones: [], constraints: "", examples: "" });
   assert.ok(!t.includes("## טון"));
+});
+
+/* ---------- כתוביות ושקטים (וידאו) ---------- */
+test("כתוביות: המרת חותמות זמן לשניות", () => {
+  assert.equal(toSeconds("00:01:02,500"), 62.5);
+  assert.equal(toSeconds("01:02.500"), 62.5);
+  assert.equal(toSeconds("2.5"), 2.5);
+  assert.equal(toSeconds("01:00:00,000"), 3600);
+});
+test("כתוביות: קורא SRT עם עברית", () => {
+  const srt = "1\n00:00:00,500 --> 00:00:02,000\nשלום עולם\n\n2\n00:00:02,200 --> 00:00:03,500\nשורה אחת\nשורה שתיים\n";
+  const cues = parseSubtitles(srt);
+  assert.equal(cues.length, 2);
+  assert.equal(cues[0].start, 0.5);
+  assert.equal(cues[0].end, 2);
+  assert.equal(cues[0].text, "שלום עולם");
+  assert.equal(cues[1].text, "שורה אחת\nשורה שתיים");
+});
+test("כתוביות: קורא VTT ומסיר תגיות", () => {
+  const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000 align:middle\n<b>Hello</b> <i>world</i>\n";
+  const cues = parseSubtitles(vtt);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].start, 1);
+  assert.equal(cues[0].text, "Hello world");
+});
+test("כתוביות: מתעלם מקטעים פגומים", () => {
+  const bad = "1\n00:00:05,000 --> 00:00:02,000\nהפוך\n\nלא כתובית בכלל\n";
+  assert.equal(parseSubtitles(bad).length, 0);
+  assert.equal(parseSubtitles("").length, 0);
+});
+test("כתוביות: פיצול שורות לפי רוחב", () => {
+  const measure = (s) => s.length * 10;
+  assert.deepEqual(wrapLines(measure, "aaaa bbbb cccc", 100), ["aaaa bbbb", "cccc"]);
+  assert.deepEqual(wrapLines(measure, "קצר", 100), ["קצר"]);
+  assert.deepEqual(wrapLines(measure, "a\nb", 100), ["a", "b"]);
+});
+test("כתוביות: מסנן overlay עם חלון זמן ומיקום", () => {
+  const r = subtitleFilter([{ start: 0.5, end: 2, position: "bottom" }, { start: 3, end: 4.25, position: "top" }], { margin: 20 });
+  assert.ok(r.filter.includes("enable='between(t,0.500,2.000)'"), r.filter);
+  assert.ok(r.filter.includes("overlay=0:H-h-20"), r.filter);
+  assert.ok(r.filter.includes("overlay=0:20"), r.filter);
+  assert.equal(r.last, "s2");
+  assert.ok(r.filter.split(";").length === 2);
+});
+test("שקטים: קורא silencedetect מהלוג", () => {
+  const log = "[silencedetect @ 0x1] silence_start: 1.5\n[silencedetect @ 0x1] silence_end: 3.25 | silence_duration: 1.75\n[silencedetect @ 0x1] silence_start: 6\n[silencedetect @ 0x1] silence_end: 7.5 | silence_duration: 1.5";
+  const s = parseSilences(log);
+  assert.equal(s.length, 2);
+  assert.deepEqual(s[0], { start: 1.5, end: 3.25 });
+  assert.deepEqual(s[1], { start: 6, end: 7.5 });
+});
+test("שקטים: קורא אורך קובץ מהלוג", () => {
+  assert.equal(parseDuration("  Duration: 00:00:04.03, start: 0.000000, bitrate: 100 kb/s"), 4.03);
+  assert.equal(parseDuration("בלי אורך"), 0);
+});
+test("שקטים: ממיר שקטים לקטעים שנשארים", () => {
+  const segs = segmentsFromSilences([{ start: 2, end: 4 }], 10, { pad: 0 });
+  assert.equal(segs.length, 2);
+  assert.deepEqual(segs[0], { start: 0, end: 2 });
+  assert.deepEqual(segs[1], { start: 4, end: 10 });
+});
+test("שקטים: השהיה מקצרת את השקט ולא מכסה את הדיבור", () => {
+  const segs = segmentsFromSilences([{ start: 2, end: 4 }], 10, { pad: 0.2 });
+  assert.deepEqual(segs[0], { start: 0, end: 2.2 });
+  assert.deepEqual(segs[1], { start: 3.8, end: 10 });
+});
+test("שקטים: שקט עד הסוף נחתך עד סוף הקובץ", () => {
+  const segs = segmentsFromSilences([{ start: 8, end: Infinity }], 10, { pad: 0 });
+  assert.equal(segs.length, 1);
+  assert.deepEqual(segs[0], { start: 0, end: 8 });
+});
+test("שקטים: בונה מסנן trim+concat לוידאו ולאודיו", () => {
+  const segs = [{ start: 0, end: 2 }, { start: 4, end: 10 }];
+  const v = silenceFilter(segs, true);
+  assert.ok(v.filter.includes("[0:v]trim=start=0.000:end=2.000"));
+  assert.ok(v.filter.includes("[0:a]atrim=start=4.000:end=10.000"));
+  assert.ok(v.filter.includes("concat=n=2:v=1:a=1[vout][aout]"));
+  const a = silenceFilter(segs, false);
+  assert.ok(a.filter.includes("concat=n=2:v=0:a=1[aout]"));
+  assert.equal(a.video, null);
 });
 
 /* ---------- אסינכרוני ---------- */

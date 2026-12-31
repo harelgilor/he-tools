@@ -20,7 +20,12 @@ function loadScript(src, globalName) {
 }
 
 export async function getFFmpeg(onProgress = () => {}) {
-  if (instance) return instance;
+  if (instance) {
+    // המנוע נשמר בין כלים; מחברים מחדש את מאזין הלוג כדי שהפלט יגיע לכלי הנוכחי
+    if (typeof instance.off === "function") instance.off("log");
+    instance.on("log", ({ message }) => onProgress(message, true));
+    return instance;
+  }
   if (loading) return loading;
   loading = (async () => {
     onProgress("טוען את מנוע הווידאו (בפעם הראשונה יורדים ~35MB)…");
@@ -47,7 +52,7 @@ const ext = (name) => (name.match(/\.([a-z0-9]+)$/i) || [, "bin"])[1].toLowerCas
 /**
  * מעטפת לכלי וידאו/אודיו: בחירת קובץ, הרצת פקודת ffmpeg, הורדה ותצוגה מקדימה.
  */
-export function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview = "video", note, multiple = false, second = null }) {
+export function videoTool({ accept, hint, buildArgs, outputName, extraFields, preview = "video", note, multiple = false, second = null, preFiles = null }) {
   return (root) => {
     let files = [];
     let secondFile = null;
@@ -101,6 +106,7 @@ export function videoTool({ accept, hint, buildArgs, outputName, extraFields, pr
           secondName = "second." + ext(secondFile.name);
           await ff.writeFile(secondName, new Uint8Array(await secondFile.arrayBuffer()));
         }
+        if (preFiles) await preFiles(ff, files, controls.value());
         const out = outputName(multiple ? files[0] : files[0], controls.value());
         const args = buildArgs(multiple ? inNames : inNames[0], out, controls.value(), secondName);
         status.textContent = "מעבד… (בדפדפן, בלי העלאה)";
