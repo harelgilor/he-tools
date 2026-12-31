@@ -9,6 +9,8 @@ import { tools as moreTools } from "../tools/more.js";
 import { tools as extra2Tools } from "../tools/extra2.js";
 import { tools as extra3Tools } from "../tools/extra3.js";
 import { tools as aiTools } from "../tools/ai.js";
+import { tools as ai2Tools } from "../tools/ai2.js";
+import { tools as promptBuilderTools } from "../tools/promptbuilder.js";
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
@@ -20,7 +22,7 @@ const CATEGORIES = [
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 

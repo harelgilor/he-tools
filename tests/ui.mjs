@@ -249,6 +249,33 @@ await check("הגדרות AI נשמרות ב-localStorage", async () => {
   await evaluate(`localStorage.removeItem('he-tools.ai.settings.v1')`);
 });
 
+
+await check("בונה פרומפטים: תבנית ממלאת שדות ובנייה מייצרת סעיפים", async () => {
+  await goto(`http://localhost:${PORT}/#/t/prompt-builder`);
+  const res = await evaluate(`(() => {
+    const btns = [...document.querySelectorAll('#app button')];
+    const tpl = btns.find(b => b.textContent.trim() === 'כותב תוכן');
+    tpl.click();
+    const taskVal = document.querySelectorAll('#app textarea')[0].value;
+    const tone = btns.find(b => b.textContent.trim() === 'מקצועי');
+    tone.click();
+    const build = btns.find(b => b.textContent.trim() === 'בנה פרומפט');
+    build.click();
+    const outText = [...document.querySelectorAll('#app .out')].map(e => e.textContent).join(' || ');
+    return { taskVal: taskVal.slice(0, 30), hasSections: outText.includes('## תפקיד') && outText.includes('## משימה') && outText.includes('## טון'), len: outText.length };
+  })()`);
+  if (!res.taskVal.includes("פוסט בלוג")) throw new Error("התבנית לא מילאה את השדה: " + res.taskVal);
+  if (!res.hasSections) throw new Error("הפרומפט לא נבנה עם סעיפים (len=" + res.len + ")");
+});
+
+await check("בונה פרומפטים: ניקוי מרוקן את הפלט", async () => {
+  const txt = await evaluate(`(() => {
+    [...document.querySelectorAll('#app button')].find(b => b.textContent.trim() === 'נקה הכול').click();
+    return [...document.querySelectorAll('#app .out')].map(e => e.textContent).join('|');
+  })()`);
+  if (txt.includes("## תפקיד")) throw new Error("הפלט לא נוקה");
+});
+
 await check("חיפוש מסנן כלים", async () => {
   await goto(`http://localhost:${PORT}/`);
   const count = await evaluate(`(() => {

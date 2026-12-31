@@ -35,8 +35,16 @@ export async function chromeAvailability() {
   try { return await LanguageModel.availability(); } catch { return "error"; }
 }
 
+// מודלים נוכחיים של Gemini (לפי התיעוד הרשמי, דצמבר 2026). helium ו-hydrogen כלולים במסלול החינמי.
+export const GEMINI_MODELS = [
+  { id: "gemini-helium", label: "Gemini Helium — איזון מהירות ואיכות (חינם במסלול החינמי)" },
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen — מהיר וזול (חינם במסלול החינמי)" },
+  { id: "gemini-4-neon", label: "Gemini 4 Neon — חזק יותר, בתשלום בלבד" },
+  { id: "gemini-4-carbon", label: "Gemini 4 Carbon — החזק ביותר, בתשלום בלבד" },
+];
+
 export function defaultModel(provider) {
-  if (provider === "gemini") return "gemini-2.0-flash";
+  if (provider === "gemini") return "gemini-helium";
   if (provider === "openai") return "gpt-4o-mini";
   return "";
 }
@@ -77,17 +85,36 @@ async function runChrome({ system, prompt, onToken }) {
 }
 
 async function runGemini({ system, prompt, key, model }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-  const body = {
-    contents: [{ role: "user", parts: [{ text: system ? `${system}\n\n${prompt}` : prompt }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
-  };
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  // ה-API של Gemini עבר ל-Interactions API: POST /v1beta/interactions עם x-goog-api-key
+  const url = "https://generativelanguage.googleapis.com/v1beta/interactions";
+  const body = { model: model || defaultModel("gemini"), input: prompt };
+  if (system) body.system_instruction = system;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+  });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(describeError(res.status, data?.error?.message));
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
+  if (!res.ok) throw new Error(describeError(res.status, data?.error?.message || data?.message));
+  const text = extractInteractionText(data);
   if (!text) throw new Error("המודל החזיר תשובה ריקה. נסו שוב או נסחו את הבקשה אחרת.");
   return text;
+}
+
+/** מחלץ טקסט מתגובת Interaction: output_text אם קיים, אחרת אוסף steps מסוג model_output */
+export function extractInteractionText(data) {
+  if (!data || typeof data !== "object") return "";
+  if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text;
+  const steps = Array.isArray(data.steps) ? data.steps : [];
+  const parts = [];
+  for (const step of steps) {
+    if (step?.type && step.type !== "model_output") continue;
+    const content = Array.isArray(step?.content) ? step.content : [];
+    for (const c of content) {
+      if (c?.type === "text" && typeof c.text === "string") parts.push(c.text);
+    }
+  }
+  return parts.join("").trim();
 }
 
 async function runOpenAI({ system, prompt, key, model }) {
@@ -108,7 +135,10 @@ async function runOpenAI({ system, prompt, key, model }) {
 }
 
 function describeError(status, message) {
+  const msg = String(message || "");
+  if (/API key not valid|API_KEY_INVALID|API key expired/i.test(msg)) return "המפתח לא תקין. בדקו שהעתקתם אותו במלואו מ-Google AI Studio (aistudio.google.com/apikey).";
   if (status === 401 || status === 403) return "המפתח לא תקין או שאין לו הרשאה. בדקו אותו בהגדרות.";
   if (status === 429) return "חריגה ממכסת השימוש של המפתח. נסו שוב מאוחר יותר או בדקו את המכסה בחשבון.";
-  return `שגיאה מהשירות (${status})${message ? ": " + message : ""}`;
+  if (status === 400 && /model/i.test(msg)) return "שם המודל לא מוכר לשירות. בחרו מודל אחר בהגדרות. (" + msg + ")";
+  return `שגיאה מהשירות (${status})${msg ? ": " + msg : ""}`;
 }

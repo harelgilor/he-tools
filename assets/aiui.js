@@ -1,5 +1,5 @@
 import { h, input, textarea, button, field, row, grid, out, select, toast, copyBtn } from "../assets/core.js";
-import { PROVIDERS, loadSettings, saveSettings, chromeAvailability, defaultModel, runPrompt } from "../assets/ai.js";
+import { PROVIDERS, GEMINI_MODELS, loadSettings, saveSettings, chromeAvailability, defaultModel, runPrompt } from "../assets/ai.js";
 
 /** פאנל הגדרות AI — משותף לכל כלי ה-AI */
 export function aiSettingsPanel() {
@@ -14,8 +14,18 @@ export function aiSettingsPanel() {
   function update() {
     const p = provider.value;
     const needsKey = p === "gemini" || p === "openai";
-    keyRow.replaceChildren(...(needsKey ? [field("מפתח API", key, "נשמר ב-localStorage של הדפדפן הזה בלבד. לא נשלח לשום מקום חוץ מאשר לספק שבחרתם.")] : []));
-    modelRow.replaceChildren(...(needsKey ? [field("מודל", model, `ברירת מחדל: ${defaultModel(p)}`)] : []));
+    keyRow.replaceChildren(...(needsKey ? [field("מפתח API", key, p === "gemini" ? "מפתח חינמי מ-Google AI Studio (aistudio.google.com/apikey). נשמר רק בדפדפן שלכם." : "נשמר רק בדפדפן שלכם.")] : []));
+    if (p === "gemini") {
+      const sel = select(GEMINI_MODELS.map((m) => [m.id, m.label]), model.value || defaultModel("gemini"), () => {
+        model.value = sel.value;
+        saveSettings({ provider: p, key: key.value.trim(), model: model.value.trim() });
+      });
+      modelRow.replaceChildren(field("מודל", sel, "helium ו-hydrogen כלולים במסלול החינמי; neon ו-carbon בתשלום בלבד."));
+    } else if (p === "openai") {
+      modelRow.replaceChildren(field("מודל", model, `ברירת מחדל: ${defaultModel(p)}`));
+    } else {
+      modelRow.replaceChildren();
+    }
     saveSettings({ provider: p, key: key.value.trim(), model: model.value.trim() });
     if (p === "chrome") checkChrome();
     else status.textContent = "";

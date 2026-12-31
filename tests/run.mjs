@@ -6,6 +6,9 @@ import { fixLayout, toHebrewDate, fromHebrewDate } from "../assets/logic/hebrewd
 import { upcomingHolidays } from "../assets/logic/holidays.js";
 import { wordFrequency, stripHtml, parseEnv, envToJson, tipSplit, quantizeColors, GITIGNORE_PRESETS } from "../assets/logic/extra.js";
 import { buildIco } from "../assets/logic/ico.js";
+import { estimateTokens, estimateCost, PRICING } from "../assets/logic/tokens.js";
+import { extractInteractionText, defaultModel, GEMINI_MODELS } from "../assets/ai.js";
+import { buildPromptText } from "../tools/promptbuilder.js";
 import { convertZones, formatDateVariants, curlToFetch, cleanCsv, fuelCost, socialCheck } from "../assets/logic/extra3.js";
 import { numberToHebrew, numberToHebrewWithDecimals } from "../assets/logic/hebrewnum.js";
 import { parseCron, nextRuns, describeCron } from "../assets/logic/cron.js";
@@ -444,6 +447,59 @@ test("בניית ICO: כותרת ורשומות תקינות", () => {
   assert.equal(firstOff, 6 + 32);
   assert.deepEqual([...ico.slice(firstOff, firstOff + 4)], [1, 2, 3, 4]);
   assert.equal(ico.length, 6 + 32 + 7);
+});
+
+/* ---------- AI ---------- */
+test("פירוש תגובת Interactions: steps", () => {
+  const data = { status: "completed", steps: [{ type: "model_output", content: [{ type: "text", text: "שלום " }, { type: "text", text: "עולם" }] }] };
+  assert.equal(extractInteractionText(data), "שלום עולם");
+});
+test("פירוש תגובת Interactions: output_text", () => {
+  assert.equal(extractInteractionText({ output_text: "טקסט" }), "טקסט");
+});
+test("פירוש תגובת Interactions: ריק", () => {
+  assert.equal(extractInteractionText({}), "");
+  assert.equal(extractInteractionText(null), "");
+});
+test("ברירת מחדל של מודל Gemini היא מהרשימה הרשמית", () => {
+  assert.ok(GEMINI_MODELS.some((m) => m.id === defaultModel("gemini")));
+});
+test("אומדן טוקנים: עברית צורכת יותר מאנגלית באותו אורך", () => {
+  const he = estimateTokens("שלום עולם שלום עולם");
+  const en = estimateTokens("hello world hello world");
+  assert.ok(he > en, `he=${he} en=${en}`);
+});
+test("חישוב עלות לפי מחירי helium", () => {
+  const c = estimateCost({ inputTokens: 1_000_000, outputTokens: 1_000_000, model: "gemini-helium" });
+  assert.equal(Math.round(c.totalUsd * 100) / 100, 9);
+  assert.equal(c.free, true);
+});
+test("כל המודלים בתמחור קיימים גם ברשימת המודלים", () => {
+  for (const id of Object.keys(PRICING)) assert.ok(GEMINI_MODELS.some((m) => m.id === id), id);
+});
+
+/* ---------- בונה פרומפטים ---------- */
+test("בונה פרומפטים: מרכיב סעיפים לפי הסדר", () => {
+  const t = buildPromptText({ role: "כותב", task: "כתוב פוסט", context: "קהל: הורים", format: "נקודות", tones: ["מקצועי", "תמציתי"], constraints: "עד 200 מילים", examples: "" });
+  assert.ok(t.startsWith("## תפקיד\nכותב"));
+  assert.ok(t.includes("## משימה\nכתוב פוסט"));
+  assert.ok(t.includes("## פורמט הפלט\nנקודות"));
+  assert.ok(t.includes("## טון\nמקצועי, תמציתי"));
+  assert.ok(t.includes("## אילוצים וכללים\nעד 200 מילים"));
+  assert.ok(!t.includes("## דוגמאות"), "שדה ריק לא אמור להיכנס");
+});
+test("בונה פרומפטים: פורמט חופשי דורס את הצ׳יפ", () => {
+  const t = buildPromptText({ role: "", task: "משימה", context: "", format: "טבלה", customFormat: "רשימת צ׳ק", tones: [], constraints: "", examples: "" });
+  assert.ok(t.includes("## פורמט הפלט\nרשימת צ׳ק"));
+  assert.ok(!t.includes("טבלה"));
+});
+test("בונה פרומפטים: עובד גם עם Set של טונים (כמו מהממשק)", () => {
+  const t = buildPromptText({ role: "", task: "משימה", context: "", format: "פסקה", customFormat: "", tones: new Set(["טכני", "תמציתי"]), constraints: "", examples: "" });
+  assert.ok(t.includes("## טון\nטכני, תמציתי"), t);
+});
+test("בונה פרומפטים: בלי טון אין סעיף טון", () => {
+  const t = buildPromptText({ role: "", task: "משימה", context: "", format: "פסקה", customFormat: "", tones: [], constraints: "", examples: "" });
+  assert.ok(!t.includes("## טון"));
 });
 
 /* ---------- אסינכרוני ---------- */

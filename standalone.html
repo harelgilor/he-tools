@@ -2679,6 +2679,8 @@ const { tools: moreTools } = __req("tools/more.js");
 const { tools: extra2Tools } = __req("tools/extra2.js");
 const { tools: extra3Tools } = __req("tools/extra3.js");
 const { tools: aiTools } = __req("tools/ai.js");
+const { tools: ai2Tools } = __req("tools/ai2.js");
+const { tools: promptBuilderTools } = __req("tools/promptbuilder.js");
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
@@ -2690,7 +2692,7 @@ const CATEGORIES = [
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 
@@ -6896,7 +6898,7 @@ Object.assign(__exp, { tools });
 } };
 __mods["assets/aiui.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
 const { h, input, textarea, button, field, row, grid, out, select, toast, copyBtn } = __req("assets/core.js");
-const { PROVIDERS, loadSettings, saveSettings, chromeAvailability, defaultModel, runPrompt } = __req("assets/ai.js");
+const { PROVIDERS, GEMINI_MODELS, loadSettings, saveSettings, chromeAvailability, defaultModel, runPrompt } = __req("assets/ai.js");
 
 /** פאנל הגדרות AI — משותף לכל כלי ה-AI */
 function aiSettingsPanel() {
@@ -6911,8 +6913,18 @@ function aiSettingsPanel() {
   function update() {
     const p = provider.value;
     const needsKey = p === "gemini" || p === "openai";
-    keyRow.replaceChildren(...(needsKey ? [field("מפתח API", key, "נשמר ב-localStorage של הדפדפן הזה בלבד. לא נשלח לשום מקום חוץ מאשר לספק שבחרתם.")] : []));
-    modelRow.replaceChildren(...(needsKey ? [field("מודל", model, `ברירת מחדל: ${defaultModel(p)}`)] : []));
+    keyRow.replaceChildren(...(needsKey ? [field("מפתח API", key, p === "gemini" ? "מפתח חינמי מ-Google AI Studio (aistudio.google.com/apikey). נשמר רק בדפדפן שלכם." : "נשמר רק בדפדפן שלכם.")] : []));
+    if (p === "gemini") {
+      const sel = select(GEMINI_MODELS.map((m) => [m.id, m.label]), model.value || defaultModel("gemini"), () => {
+        model.value = sel.value;
+        saveSettings({ provider: p, key: key.value.trim(), model: model.value.trim() });
+      });
+      modelRow.replaceChildren(field("מודל", sel, "helium ו-hydrogen כלולים במסלול החינמי; neon ו-carbon בתשלום בלבד."));
+    } else if (p === "openai") {
+      modelRow.replaceChildren(field("מודל", model, `ברירת מחדל: ${defaultModel(p)}`));
+    } else {
+      modelRow.replaceChildren();
+    }
     saveSettings({ provider: p, key: key.value.trim(), model: model.value.trim() });
     if (p === "chrome") checkChrome();
     else status.textContent = "";
@@ -7015,8 +7027,16 @@ async function chromeAvailability() {
   try { return await LanguageModel.availability(); } catch { return "error"; }
 }
 
+// מודלים נוכחיים של Gemini (לפי התיעוד הרשמי, דצמבר 2026). helium ו-hydrogen כלולים במסלול החינמי.
+const GEMINI_MODELS = [
+  { id: "gemini-helium", label: "Gemini Helium — איזון מהירות ואיכות (חינם במסלול החינמי)" },
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen — מהיר וזול (חינם במסלול החינמי)" },
+  { id: "gemini-4-neon", label: "Gemini 4 Neon — חזק יותר, בתשלום בלבד" },
+  { id: "gemini-4-carbon", label: "Gemini 4 Carbon — החזק ביותר, בתשלום בלבד" },
+];
+
 function defaultModel(provider) {
-  if (provider === "gemini") return "gemini-2.0-flash";
+  if (provider === "gemini") return "gemini-helium";
   if (provider === "openai") return "gpt-4o-mini";
   return "";
 }
@@ -7057,17 +7077,36 @@ async function runChrome({ system, prompt, onToken }) {
 }
 
 async function runGemini({ system, prompt, key, model }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-  const body = {
-    contents: [{ role: "user", parts: [{ text: system ? `${system}\n\n${prompt}` : prompt }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
-  };
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  // ה-API של Gemini עבר ל-Interactions API: POST /v1beta/interactions עם x-goog-api-key
+  const url = "https://generativelanguage.googleapis.com/v1beta/interactions";
+  const body = { model: model || defaultModel("gemini"), input: prompt };
+  if (system) body.system_instruction = system;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+  });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(describeError(res.status, data?.error?.message));
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
+  if (!res.ok) throw new Error(describeError(res.status, data?.error?.message || data?.message));
+  const text = extractInteractionText(data);
   if (!text) throw new Error("המודל החזיר תשובה ריקה. נסו שוב או נסחו את הבקשה אחרת.");
   return text;
+}
+
+/** מחלץ טקסט מתגובת Interaction: output_text אם קיים, אחרת אוסף steps מסוג model_output */
+function extractInteractionText(data) {
+  if (!data || typeof data !== "object") return "";
+  if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text;
+  const steps = Array.isArray(data.steps) ? data.steps : [];
+  const parts = [];
+  for (const step of steps) {
+    if (step?.type && step.type !== "model_output") continue;
+    const content = Array.isArray(step?.content) ? step.content : [];
+    for (const c of content) {
+      if (c?.type === "text" && typeof c.text === "string") parts.push(c.text);
+    }
+  }
+  return parts.join("").trim();
 }
 
 async function runOpenAI({ system, prompt, key, model }) {
@@ -7088,12 +7127,436 @@ async function runOpenAI({ system, prompt, key, model }) {
 }
 
 function describeError(status, message) {
+  const msg = String(message || "");
+  if (/API key not valid|API_KEY_INVALID|API key expired/i.test(msg)) return "המפתח לא תקין. בדקו שהעתקתם אותו במלואו מ-Google AI Studio (aistudio.google.com/apikey).";
   if (status === 401 || status === 403) return "המפתח לא תקין או שאין לו הרשאה. בדקו אותו בהגדרות.";
   if (status === 429) return "חריגה ממכסת השימוש של המפתח. נסו שוב מאוחר יותר או בדקו את המכסה בחשבון.";
-  return `שגיאה מהשירות (${status})${message ? ": " + message : ""}`;
+  if (status === 400 && /model/i.test(msg)) return "שם המודל לא מוכר לשירות. בחרו מודל אחר בהגדרות. (" + msg + ")";
+  return `שגיאה מהשירות (${status})${msg ? ": " + msg : ""}`;
 }
 
-Object.assign(__exp, { PROVIDERS, loadSettings, saveSettings, clearKey, chromeAvailability, defaultModel, runPrompt });
+Object.assign(__exp, { PROVIDERS, loadSettings, saveSettings, clearKey, chromeAvailability, GEMINI_MODELS, defaultModel, runPrompt, extractInteractionText });
+} };
+__mods["tools/ai2.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, textarea, button, field, row, grid, out, outLine, select, toast, copyBtn, debounce } = __req("assets/core.js");
+const { aiTool, aiSettingsPanel } = __req("assets/aiui.js");
+const { estimateTokens, estimateCost, PRICING } = __req("assets/logic/tokens.js");
+const { formatNum } = __req("assets/logic/calc.js");
+
+function picker(options, label) {
+  const sel = select(options, options[0][0], () => {});
+  return { element: h("div", {}, field(label, sel)), value: () => sel.value };
+}
+
+const tools = [
+  {
+    id: "ai-email",
+    cat: "ai",
+    name: "כתיבת מייל",
+    desc: "כותב מייל מוכן מעברית: בקשה, עדכון, תשובה או תודה — לפי הקשר וטון שתבחרו.",
+    tags: ["ai", "מייל", "אימייל", "ניסוח"],
+    mount: aiTool({
+      system: "אתה כותב מכתבים בעברית מקצועית. אתה כותב מיילים קצרים וברורים, בלי סופרלטיבים, עם פנייה מנומסת וסיום ברור. מחזיר רק את גוף המייל, בלי הסברים.",
+      inputLabel: "על מה המייל? למי, ומה צריך שיקרה",
+      placeholder: "למשל: לספק התאורה, לבקש דחייה של שבוע באספקה, טון ידידותי",
+      buildPrompt: (text) => `כתוב מייל על הבסיס הבא. אם לא צוין אחרת — עברית, פנייה מנומסת, אורך של 3-5 משפטים.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-paraphrase",
+    cat: "ai",
+    name: "ניסוח מחדש",
+    desc: "אותו תוכן, מילים אחרות — עם בחירת אורך: קצר יותר, דומה או מפורט יותר.",
+    tags: ["ai", "ניסוח", "paraphrase"],
+    mount: aiTool({
+      system: "אתה עורך לשוני עברי. אתה מנסח מחדש בלי לשנות את המשמעות, בלי להוסיף עובדות, ובלי קלישאות.",
+      inputLabel: "הטקסט לניסוח",
+      extraControls: () => picker([["קצר יותר", "קצר יותר"], ["דומה באורך", "דומה באורך"], ["מפורט יותר", "מפורט יותר"]], "אורך היעד"),
+      buildPrompt: (text, c) => `נסח מחדש את הטקסט הבא (${c.value()}). החזר רק את הנוסח החדש.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-blog-outline",
+    cat: "ai",
+    name: "מתווה לפוסט",
+    desc: "בונה שלד לפוסט או מאמר: כותרת, פתיחה, סעיפים ונקודות לכל סעיף.",
+    tags: ["ai", "מתווה", "בלוג", "outline"],
+    mount: aiTool({
+      system: "אתה עורך תוכן ישראלי. אתה בונה מתווים ברורים וקונקרטיים, בלי סעיפים גנריים.",
+      inputLabel: "נושא הפוסט ולמי הוא מיועד",
+      placeholder: "למשל: איך בוחרים מצלמה ראשונה — לקהל של הורים",
+      buildPrompt: (text) => `בנה מתווה לפוסט על הבסיס הבא: כותרת מוצעת, 3-4 משפטי פתיחה, 4-6 סעיפים עם 2-3 נקודות בכל סעיף, וקריאה לפעולה בסוף.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-product-desc",
+    cat: "ai",
+    name: "תיאור מוצר",
+    desc: "הופך מפרט יבש לתיאור מוצר שמוכר — לחנות, לאתר או למודעה.",
+    tags: ["ai", "מוצר", "חנות", "שיווק"],
+    mount: aiTool({
+      system: "אתה קופירייטר ישראלי. אתה כותב תיאורי מוצר קונקרטיים, בלי סופרלטיבים ריקים, ומדגיש תועלת ולא רק מפרט.",
+      inputLabel: "פרטי המוצר",
+      placeholder: "שם, מה הוא עושה, למי, מפרט עיקרי, מחיר אם רלוונטי",
+      buildPrompt: (text) => `כתוב תיאור מוצר בעברית: משפט פתיחה אחד, 3-5 יתרונות כנקודות, ופסקה קצרה שמסבירה למי זה מתאים.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-meeting-notes",
+    cat: "ai",
+    name: "סיכום פגישה",
+    desc: "מדביקים תמלול או רשימות ומקבלים סיכום מסודר: החלטות, משימות ומי אחראי.",
+    tags: ["ai", "פגישה", "סיכום", "משימות"],
+    mount: aiTool({
+      system: "אתה כותב פרוטוקולים בעברית. אתה מפריד בין עובדות להחלטות, לא ממציא משימות, ומסמן במפורש מה לא הוחלט.",
+      inputLabel: "התמלול או הרשימות",
+      rows: 12,
+      buildPrompt: (text) => `סכם את הפגישה: (1) עיקרי הדברים ב-5 נקודות, (2) החלטות שהתקבלו, (3) משימות עם אחראי אם צוין, (4) מה נשאר פתוח.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-cover-letter",
+    cat: "ai",
+    name: "מכתב מקדים",
+    desc: "מכתב מקדים קצר וממוקד למשרה, על בסיס קורות חיים ותיאור התפקיד.",
+    tags: ["ai", "קורות חיים", "משרה", "cover letter"],
+    mount: aiTool({
+      system: "אתה כותב מכתבים מקדימים בעברית. אתה קצר, קונקרטי, ומחבר ניסיון רלוונטי לדרישות התפקיד בלי להמציא ניסיון.",
+      inputLabel: "התפקיד והניסיון הרלוונטי שלכם",
+      rows: 10,
+      buildPrompt: (text) => `כתוב מכתב מקדים של 150-200 מילים: פנייה, למה התפקיד מתאים לי, דוגמה אחת קונקרטית מהניסיון, וסיום עם בקשה לשיחה.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-meta-desc",
+    cat: "ai",
+    name: "תיאור מטא ל-SEO",
+    desc: "שלוש אפשרויות לתיאור מטא בעברית, עד 160 תווים, עם בדיקת אורך.",
+    tags: ["ai", "seo", "מטא", "תיאור"],
+    mount: aiTool({
+      system: "אתה מומחה SEO בעברית. אתה כותב תיאורי מטא מדויקים, עם מילת מפתח טבעית, בלי הבטחות שווא.",
+      inputLabel: "נושא העמוד ומילת המפתח",
+      buildPrompt: (text) => `כתוב 3 תיאורי מטא בעברית, כל אחד עד 155 תווים. אחרי כל אחד — מספר התווים שלו. בלי מרכאות מסביב.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-subject-lines",
+    cat: "ai",
+    name: "כותרות למייל",
+    desc: "חמש אפשרויות לכותרת מייל, מאופציה עניינית ועד כזו שנפתחת.",
+    tags: ["ai", "כותרת", "מייל", "subject"],
+    mount: aiTool({
+      system: "אתה כותב כותרות למיילים שיווקיים בעברית. אתה ספציפי, בלי קליקבייט שקרי, ובלי אימוג׳ים אלא אם התבקש.",
+      inputLabel: "על מה המייל ולמי",
+      buildPrompt: (text) => `הצע 5 כותרות למייל בעברית, בטונים שונים: ענייני, סקרן, תועלתי, קצר, אישי. שורה לכל כותרת, בלי הסברים.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-code-explain",
+    cat: "ai",
+    name: "הסבר קוד",
+    desc: "מדביקים קטע קוד ומקבלים הסבר בעברית: מה הוא עושה, ולמה הוא עלול להיכשל.",
+    tags: ["ai", "קוד", "הסבר", "code"],
+    mount: aiTool({
+      system: "אתה מהנדס תוכנה שמסביר קוד בעברית, בפשטות. אתה מתאר מה הקוד עושה, מזהה סיכונים אמיתיים, ולא ממציא באגים.",
+      inputLabel: "הקוד",
+      rows: 12,
+      buildPrompt: (text) => `הסבר את הקוד הבא: (1) מה הוא עושה בשורה אחת, (2) פירוט שלב-שלב, (3) מקרי קצה או סיכונים אם יש.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-prompt-builder",
+    cat: "ai",
+    name: "בניית פרומפט",
+    desc: "הופך בקשה קצרה לפרומפט מפורט ומדויק שאפשר להעביר לכל מודל.",
+    tags: ["ai", "פרומפט", "prompt"],
+    mount: aiTool({
+      system: "אתה מהנדס פרומפטים. אתה הופך כוונה עמומה לפרומפט מדויק: תפקיד, משימה, מגבלות, פורמט פלט ודוגמה אם צריך.",
+      inputLabel: "מה אתם רוצים שהמודל יעשה",
+      buildPrompt: (text) => `כתוב פרומפט מוכן לשימוש שיגרום למודל לבצע את הבקשה הבאה בצורה הטובה ביותר. החזר רק את הפרומפט עצמו, בעברית.\n\n${text}`,
+    }),
+  },
+  {
+    id: "ai-token-counter",
+    cat: "ai",
+    name: "ספירת טוקנים",
+    desc: "אומדן טוקנים לטקסט בעברית ובאנגלית, כדי לדעת מה זה יעלה לפני שמפעילים מודל.",
+    tags: ["ai", "טוקנים", "עלות"],
+    mount(root) {
+      const ta = textarea({ rows: 8, placeholder: "הדביקו טקסט" });
+      const res = h("div");
+      const run = debounce(() => {
+        const tokens = estimateTokens(ta.value);
+        const rows = Object.entries(PRICING).map(([id, p]) => {
+          const c = estimateCost({ inputTokens: tokens, outputTokens: Math.round(tokens * 0.5), model: id });
+          return outLine(`${p.label}${p.free ? " (חינם במסלול החינמי)" : ""}`, p.free ? "0$" : `$${c.totalUsd.toFixed(5)}`);
+        });
+        res.replaceChildren(
+          outLine("תווים", ta.value.length.toLocaleString("he-IL")),
+          outLine("מילים", (ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0).toLocaleString("he-IL")),
+          outLine("אומדן טוקנים", tokens.toLocaleString("he-IL")),
+          h("h3", { text: "עלות משוערת (קלט + פלט בגודל חצי מהקלט)" }),
+          ...rows,
+        );
+      }, 250);
+      ta.addEventListener("input", run);
+      root.append(h("div", { class: "panel" }, ta, res,
+        h("div", { class: "note", text: "אומדן בלבד: עברית צורכת יותר טוקנים מאנגלית. המחירים לפי התיעוד הרשמי של גוגל, דצמבר 2026, למיליון טוקנים." })));
+      run();
+    },
+  },
+  {
+    id: "ai-cost-calculator",
+    cat: "ai",
+    name: "מחשבון עלות AI",
+    desc: "כמה יעלה קריאה למודל: מזינים טקסט או מספר טוקנים ומקבלים עלות בכל מודל.",
+    tags: ["ai", "עלות", "תמחור", "טוקנים"],
+    mount(root) {
+      const ta = textarea({ rows: 6, placeholder: "הדביקו את הפרומפט (או השאירו ריק והזינו טוקנים ידנית)" });
+      const inputTokens = input({ type: "number", placeholder: "טוקנים בקלט" });
+      const outputTokens = input({ type: "number", placeholder: "טוקנים בפלט" });
+      const res = h("div");
+      const run = () => {
+        const inTok = +inputTokens.value || estimateTokens(ta.value);
+        const outTok = +outputTokens.value || Math.round(inTok * 0.5);
+        res.replaceChildren(
+          outLine("קלט (טוקנים)", inTok.toLocaleString("he-IL")),
+          outLine("פלט (טוקנים)", outTok.toLocaleString("he-IL")),
+          h("table", { class: "tbl" },
+            h("tr", {}, h("th", { text: "מודל" }), h("th", { text: "קלט ל-1M" }), h("th", { text: "פלט ל-1M" }), h("th", { text: "עלות לקריאה" }), h("th", { text: "מסלול חינמי" })),
+            ...Object.entries(PRICING).map(([id, p]) => {
+              const c = estimateCost({ inputTokens: inTok, outputTokens: outTok, model: id });
+              return h("tr", {},
+                h("td", { text: p.label }),
+                h("td", { class: "num", text: `$${p.in.toFixed(2)}` }),
+                h("td", { class: "num", text: `$${p.out.toFixed(2)}` }),
+                h("td", { class: "num", text: `$${c.totalUsd.toFixed(5)}` }),
+                h("td", { text: p.free ? "כן" : "לא" }));
+            })),
+        );
+      };
+      ta.addEventListener("input", debounce(run, 250));
+      [inputTokens, outputTokens].forEach((el) => el.addEventListener("input", run));
+      root.append(h("div", { class: "panel" }, field("טקסט לבדיקה", ta), grid(field("טוקנים בקלט", inputTokens), field("טוקנים בפלט", outputTokens)), res,
+        h("div", { class: "note", text: "הערכה לפי מחירי גוגל הרשמיים לדצמבר 2026. מסלול חינמי מוגבל במכסה יומית." })));
+      run();
+    },
+  },
+];
+
+Object.assign(__exp, { tools });
+} };
+__mods["assets/logic/tokens.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+// אומדן טוקנים ועלות — בלי לקרוא ל-API
+const PRICING = {
+  "gemini-helium": { in: 1.5, out: 7.5, free: true, label: "Gemini Helium" },
+  "gemini-4-hydrogen": { in: 1.5, out: 7.5, free: true, label: "Gemini 4 Hydrogen" },
+  "gemini-4-neon": { in: 3.0, out: 15.0, free: false, label: "Gemini 4 Neon" },
+  "gemini-4-carbon": { in: 4.0, out: 20.0, free: false, label: "Gemini 4 Carbon" },
+};
+
+/** אומדן גס: אנגלית ~4 תווים לטוקן, עברית ~2.5 תווים לטוקן (עברית "יקרה" יותר בטוקנים) */
+function estimateTokens(text) {
+  const s = String(text);
+  const hebrew = (s.match(/[\u0590-\u05FF]/g) || []).length;
+  const rest = s.length - hebrew;
+  return Math.ceil(hebrew / 2.5 + rest / 4);
+}
+
+function estimateCost({ inputTokens, outputTokens, model = "gemini-helium" }) {
+  const p = PRICING[model];
+  if (!p) throw new Error("מודל לא מוכר לחישוב עלות");
+  const inputUsd = (inputTokens / 1_000_000) * p.in;
+  const outputUsd = (outputTokens / 1_000_000) * p.out;
+  return { inputUsd, outputUsd, totalUsd: inputUsd + outputUsd, free: p.free, label: p.label };
+}
+
+Object.assign(__exp, { PRICING, estimateTokens, estimateCost });
+} };
+__mods["tools/promptbuilder.js"] = { exports: {}, loaded: false, fn: function (__exp, __req) {
+const { h, input, textarea, button, field, row, grid, out, select, toast, copyBtn, debounce } = __req("assets/core.js");
+const { estimateTokens } = __req("assets/logic/tokens.js");
+
+const TEMPLATES = [
+  {
+    name: "כותב תוכן",
+    role: "אתה כותב תוכן בכיר עם התמחות ב-SEO ובשיווק דיגיטלי",
+    task: "כתוב פוסט בלוג על [הנושא] שידורג טוב בתוצאות החיפוש ויתן ערך אמיתי לקורא",
+    context: "קהל היעד: [תאר את הקהל]. הבלוג שייך ל-[חברה/אתר]. אורך מבוקש: [מספר] מילים.",
+    constraints: "פסקאות קצרות. כותרות משנה כל 200–300 מילים. בלי מילוי מיותר. כלול תובנות שאפשר ליישם מיד.",
+  },
+  {
+    name: "עוזר קוד",
+    role: "אתה מהנדס תוכנה בכיר עם התמחות ב-[שפה/פריימוורק]",
+    task: "כתוב קוד נקי ומוכן לפרודקשן עבור [תאר את הפיצ'ר]",
+    context: "סטאק: [פרט את הטכנולוגיות]. הקודבייס עובד לפי [קונבנציות/דפוסים]. מדובר ב-[סוג האפליקציה].",
+    constraints: "עקוב אחרי שיטות עבודה מומלצות. הערות רק במקום שהלוגיקה לא מובנת. טפל במקרי קצה. בלי הנדסת יתר.",
+  },
+  {
+    name: "אנליסט נתונים",
+    role: "אתה אנליסט נתונים עם התמחות ב-BI ובוויזואליזציה של נתונים",
+    task: "נתח את הנתונים הבאים והפק תובנות עם המלצות מעשיות",
+    context: "תעשייה: [התעשייה שלך]. מדדים שאנחנו עוקבים אחריהם: [רשימת מדדים]. תקופה: [תאריכים].",
+    constraints: "הצג ממצאים בנקודות. כמת כל טענה במספרים. הפרד בין ממצאים להמלצות. סמן כל בעיית איכות נתונים.",
+  },
+  {
+    name: "מנסח מיילים",
+    role: "אתה מומחה לתקשורת עסקית",
+    task: "נסח מייל בנושא [נושא/מטרה]",
+    context: "נמען: [מי]. מערכת היחסים: [קולגה/לקוח/ליד]. התוצאה הרצויה: [מה אני רוצה שיקרה].",
+    constraints: "עד 150 מילים. שורת נושא ברורה. קריאה לפעולה אחת. טון מקצועי אבל חם.",
+  },
+  {
+    name: "מורה ומסביר",
+    role: "אתה מורה סבלני ומומחה שמסביר נושאים מורכבים בפשטות",
+    task: "הסבר את [הנושא] למישהו עם [רמת] ידע קודם",
+    context: "הלומד הוא [תאר את הלומד]. הוא צריך להבין את זה בשביל [מטרה].",
+    constraints: "השתמש באנלוגיות מהחיים. פרק רעיונות מורכבים לצעדים קטנים. בסוף שאל שאלת בדיקה. הימנע מז׳רגון, ואם אתה חייב — הגדר אותו קודם.",
+  },
+  {
+    name: "סוקר קוד",
+    role: "אתה מהנדס בכיר שעושה סקירת קוד יסודית",
+    task: "סקור את הקוד הבא מבחינת באגים, בעיות ביצועים, חורי אבטחה וקריאות",
+    context: "שפה: [שפה]. הקוד משמש ל-[תאר את הפיצ'ר]. סביבת הפרודקשן: [תאר].",
+    constraints: "דרג בעיות לפי חומרה (קריטי, מהותי, קל). כלול הצעת קוד לתיקון. ציין מה נעשה טוב. היה בונה, לא שיפוטי.",
+  },
+];
+
+const FORMATS = ["פסקה", "נקודות", "רשימה ממוספרת", "טבלה", "JSON", "Markdown", "קוד", "שלב אחר שלב"];
+const TONES = ["מקצועי", "יומיומי", "ידידותי", "סמכותי", "הומוריסטי", "טכני", "אמפתי", "תמציתי"];
+
+function buildPromptText({ role, task, context, format, customFormat, tones, constraints, examples }) {
+  const parts = [];
+  const add = (title, body) => { if (body && body.trim()) parts.push(`## ${title}\n${body.trim()}`); };
+  add("תפקיד", role);
+  add("משימה", task);
+  add("הקשר ורקע", context);
+  const fmt = (customFormat && customFormat.trim()) || format;
+  add("פורמט הפלט", fmt);
+  const toneList = Array.isArray(tones) ? tones : tones ? [...tones] : [];
+  if (toneList.length) add("טון", toneList.join(", "));
+  add("אילוצים וכללים", constraints);
+  add("דוגמאות", examples);
+  return parts.join("\n\n");
+}
+
+const tools = [
+  {
+    id: "prompt-builder",
+    cat: "ai",
+    name: "בונה פרומפטים",
+    desc: "שבעה שדות, שש תבניות, שמונה פורמטים ושמונה טונים — ומקבלים פרומפט מובנה בעברית, מוכן להעתקה לכל מודל.",
+    tags: ["פרומפט", "prompt", "chatgpt", "claude", "gemini"],
+    mount(root) {
+      const state = {
+        role: "", task: "", context: "", format: "פסקה", customFormat: "",
+        tones: new Set(), constraints: "", examples: "",
+      };
+
+      const roleEl = input({ placeholder: "למשל: אתה כותב תוכן בכיר עם התמחות ב-SEO" });
+      const taskEl = textarea({ rows: 3, placeholder: "מה המודל צריך לעשות. ככל שתהיה ספציפי יותר, התוצאה תהיה טובה יותר." });
+      const contextEl = textarea({ rows: 3, placeholder: "מה המודל צריך לדעת כדי לא לנחש (רשות)" });
+      const customFormatEl = input({ placeholder: "או הקלידו פורמט משלכם" });
+      const constraintsEl = textarea({ rows: 3, placeholder: "ממה להימנע ואילו כללים לשמור" });
+      const examplesEl = textarea({ rows: 3, placeholder: "דוגמה לתשובה טובה, ואולי גם לגרועה (רשות)" });
+
+      const outBox = out("", { class: "mono" });
+      const counter = h("div", { class: "note" });
+      const placeholderText = "כאן יופיע הפרומפט המוכן. מלאו לפחות את שדה ׳משימה׳ ולחצו ׳בנה פרומפט׳.";
+      outBox.textContent = placeholderText;
+
+      const formatChips = FORMATS.map((f) => {
+        const b = h("button", { class: "chip", type: "button", "aria-pressed": String(state.format === f) }, f);
+        b.addEventListener("click", () => {
+          state.format = f;
+          state.customFormat = "";
+          customFormatEl.value = "";
+          formatChips.forEach((x) => x.setAttribute("aria-pressed", String(x.textContent === f)));
+        });
+        return b;
+      });
+
+      const toneChips = TONES.map((t) => {
+        const b = h("button", { class: "chip", type: "button", "aria-pressed": "false" }, t);
+        b.addEventListener("click", () => {
+          if (state.tones.has(t)) { state.tones.delete(t); b.setAttribute("aria-pressed", "false"); }
+          else { state.tones.add(t); b.setAttribute("aria-pressed", "true"); }
+        });
+        return b;
+      });
+
+      const templateChips = TEMPLATES.map((tpl) => {
+        const b = h("button", { class: "chip", type: "button" }, tpl.name);
+        b.addEventListener("click", () => {
+          state.role = tpl.role; state.task = tpl.task; state.context = tpl.context; state.constraints = tpl.constraints;
+          roleEl.value = tpl.role; taskEl.value = tpl.task; contextEl.value = tpl.context; constraintsEl.value = tpl.constraints;
+          toast(`נטענה התבנית: ${tpl.name}`);
+        });
+        return b;
+      });
+
+      roleEl.addEventListener("input", () => { state.role = roleEl.value; });
+      taskEl.addEventListener("input", () => { state.task = taskEl.value; });
+      contextEl.addEventListener("input", () => { state.context = contextEl.value; });
+      constraintsEl.addEventListener("input", () => { state.constraints = constraintsEl.value; });
+      examplesEl.addEventListener("input", () => { state.examples = examplesEl.value; });
+      customFormatEl.addEventListener("input", () => { state.customFormat = customFormatEl.value; });
+
+      const build = () => {
+        if (!state.task.trim()) { toast("מלאו קודם את שדה ׳משימה׳", "bad"); return; }
+        const text = buildPromptText(state);
+        outBox.textContent = text;
+        const words = text.trim().split(/\s+/).length;
+        counter.textContent = `${words} מילים · ~${estimateTokens(text)} טוקנים (הערכה גסה; עברית ׳עולה׳ יותר טוקנים מאנגלית)`;
+      };
+
+      const clear = () => {
+        state.role = state.task = state.context = state.customFormat = state.constraints = state.examples = "";
+        state.tones.clear();
+        state.format = "פסקה";
+        roleEl.value = taskEl.value = contextEl.value = customFormatEl.value = constraintsEl.value = examplesEl.value = "";
+        toneChips.forEach((c) => c.setAttribute("aria-pressed", "false"));
+        formatChips.forEach((c) => c.setAttribute("aria-pressed", String(c.textContent === "פסקה")));
+        outBox.textContent = placeholderText;
+        counter.textContent = "";
+      };
+
+      root.append(
+        h("div", { class: "panel" },
+          h("h3", { text: "התחלה מהירה" }),
+          h("p", { class: "hint", text: "לחיצה על תבנית ממלאת את השדות. אחר כך משנים כל שדה שרוצים." }),
+          row(...templateChips)),
+        h("div", { class: "panel" },
+          h("h3", { text: "השדות" }),
+          field("1. תפקיד ופרסונה — מי המודל ומה הניסיון שלו", roleEl),
+          field("2. משימה — מה המודל צריך לעשות (חובה)", taskEl),
+          field("3. הקשר ורקע — רשות", contextEl),
+          h("div", { class: "field-label", text: "4. פורמט הפלט — בחירה אחת, או פורמט משלכם" }),
+          row(...formatChips),
+          customFormatEl,
+          h("div", { class: "field-label", text: "5. טון — אפשר לבחור כמה" }),
+          row(...toneChips),
+          field("6. אילוצים וכללים — ממה להימנע", constraintsEl),
+          field("7. דוגמאות — רשות", examplesEl),
+          row(button("בנה פרומפט", build), button("נקה הכול", clear, "ghost"))),
+        h("div", { class: "panel" },
+          h("h3", { text: "הפרומפט שלכם" }),
+          outBox,
+          counter,
+          row(copyBtn(() => (outBox.textContent === placeholderText ? "" : outBox.textContent)))),
+        h("details", { class: "panel" },
+          h("summary", { style: "cursor:pointer;font-weight:600" }, "למה זה עובד"),
+          h("div", { style: "margin-top:12px" },
+            h("p", { html: "<strong>תפקיד, משימה, פורמט ואילוצים.</strong> הוספה של תפקיד ופורמט לבקשה בסיסית משפרת את התשובה בלי לשנות את המודל." }),
+            h("p", { html: "<strong>הקשר — רק מה שייחודי למקרה שלכם.</strong> אם המודל כבר יודע את זה, זה רק מבזבז טוקנים." }),
+            h("p", { html: "<strong>דוגמה אחת או שתיים קובעות דפוס.</strong> במיוחד בכתיבה, שם קשה לתאר טון במילים." }))),
+        h("div", { class: "note", text: "כל מה שאתם כותבים נשאר בדפדפן ואינו נשלח לשום מקום. הפרומפט מוכן להעתקה לכל מודל." }),
+      );
+    },
+  },
+];
+
+Object.assign(__exp, { buildPromptText, tools });
 } };
 __req("assets/app.js");
 
