@@ -283,4 +283,70 @@ export const tools = [
         h("div", { class: "note", text: "הקובץ מעובד בדפדפן שלכם ולא נשלח לשום מקום. הקובץ המקורי לא משתנה — מתקבל עותק חדש." }));
     },
   },
+  {
+    id: "pdf-compress",
+    cat: "pdf",
+    name: "כיווץ PDF",
+    desc: "מקטין את נפח ה-PDF על ידי הפיכת העמודים לתמונות באיכות שתבחרו — מצוין לסריקות ולמצגות כבדות.",
+    tags: ["pdf", "כיווץ", "compress", "גודל"],
+    mount(root) {
+      let file = null, pageCount = 0;
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const quality = select([["0.85", "איכות גבוהה (קובץ גדול יותר)"], ["0.7", "מאוזן"], ["0.5", "קובץ קטן (איכות בינונית)"], ["0.35", "הכי קטן (טקסט עלול להיטשטש)"]], "0.7", () => {});
+      const picker = h("input", { type: "file", accept: "application/pdf", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        info.textContent = "קורא את הקובץ…";
+        try {
+          const doc = await openPdf(file);
+          pageCount = doc.numPages;
+          info.textContent = `${file.name} — ${pageCount} עמודים, ${kb(file.size)}`;
+          doc.destroy();
+        } catch (e) { info.textContent = "שגיאה בקריאת הקובץ: " + e.message; }
+      });
+      const run = async () => {
+        if (!file) return toast("בחרו קובץ קודם", "bad");
+        status.textContent = "מכווץ…";
+        try {
+          const q = Number(quality.value);
+          const { PDFDocument } = await loadPdfLib();
+          const doc = await openPdf(file);
+          const out = await PDFDocument.create();
+          for (let n = 1; n <= doc.numPages; n++) {
+            status.textContent = `מכווץ… עמוד ${n} מתוך ${doc.numPages}`;
+            const page = await doc.getPage(n);
+            const base = page.getViewport({ scale: 1 });
+            const viewport = page.getViewport({ scale: 2 });
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", q));
+            const jpg = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+            const p = out.addPage([base.width, base.height]);
+            p.drawImage(jpg, { x: 0, y: 0, width: base.width, height: base.height });
+          }
+          doc.destroy();
+          const bytes = await out.save();
+          const before = file.size, after = bytes.length;
+          const saved = Math.round((1 - after / before) * 100);
+          downloadBlob("compressed.pdf", new Blob([bytes], { type: "application/pdf" }));
+          status.textContent = saved > 0
+            ? `בוצע. ${kb(before)} → ${kb(after)} (חסכון של ${saved}%).`
+            : `בוצע, אבל הקובץ לא קטן (${kb(before)} → ${kb(after)}). נסו איכות נמוכה יותר.`;
+        } catch (e) {
+          status.textContent = "שגיאה: " + e.message;
+        }
+      };
+      root.append(
+        h("div", { class: "panel" }, field("קובץ PDF", picker), info, field("איכות", quality), row(button("כיווץ והורדה", run)), status),
+        h("div", { class: "note", text: "הכיווץ הופך כל עמוד לתמונה ולכן הטקסט לא יישאר ניתן לבחירה או לחיפוש. הוא מתאים במיוחד ל-PDF סרוק או לתמונות; אם הקובץ כבר קטן — הוא עלול דווקא לגדול. הכול רץ בדפדפן." }),
+      );
+    },
+  },
 ];

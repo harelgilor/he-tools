@@ -127,5 +127,8 @@
  "pdf-to-images",
  "pdf-reorder",
  "images-to-video",
- "image-collage"
+ "image-collage",
+ "pdf-compress",
+ "image-batch-resize",
+ "image-adjust"
 ]
