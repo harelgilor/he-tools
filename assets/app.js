@@ -11,6 +11,7 @@ import { tools as extra3Tools } from "../tools/extra3.js";
 import { tools as aiTools } from "../tools/ai.js";
 import { tools as ai2Tools } from "../tools/ai2.js";
 import { tools as promptBuilderTools } from "../tools/promptbuilder.js";
+import { tools as mediaTools } from "../tools/media.js";
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
@@ -19,10 +20,11 @@ const CATEGORIES = [
   { id: "dev", label: "מפתחים", icon: "{ }", blurb: "JSON, Base64, Hash, צבעים וסיסמאות" },
   { id: "calc", label: "מחשבונים והמרות", icon: "◧", blurb: "מע״מ, הלוואות, יחידות ותאריכים" },
   { id: "pdf", label: "PDF", icon: "▤", blurb: "מיזוג, פיצול, סיבוב וסימן מים — בלי העלאה לשרת" },
+  { id: "media", label: "מדיה", icon: "⏺", blurb: "OCR, הקלטת מסך, מצלמה וקול" },
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools, ...ai2Tools, ...promptBuilderTools, ...mediaTools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 

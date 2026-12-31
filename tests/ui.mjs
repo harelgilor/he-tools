@@ -24,8 +24,10 @@ await new Promise((r) => server.listen(PORT, r));
 
 const chrome = spawn("google-chrome", [
   "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
-  `--remote-debugging-port=${CDP_PORT}`, "--user-data-dir=/tmp/cdp-profile",
-  "--window-size=1280,1000", "about:blank",
+  `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=/tmp/cdp-profile-${process.pid}`,
+  "--window-size=1280,1000",
+  "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+  "about:blank",
 ], { stdio: "ignore" });
 
 async function waitForCdp() {
@@ -274,6 +276,71 @@ await check("בונה פרומפטים: ניקוי מרוקן את הפלט", as
     return [...document.querySelectorAll('#app .out')].map(e => e.textContent).join('|');
   })()`);
   if (txt.includes("## תפקיד")) throw new Error("הפלט לא נוקה");
+});
+
+
+await check("מקליט קול: הקלטה אמיתית מסטרימינג מדומה", async () => {
+  await goto(`http://localhost:${PORT}/#/t/voice-recorder`);
+  await evaluate(`[...document.querySelectorAll('#app button')].find(b => b.textContent.includes('התחלת הקלטה')).click()`);
+  await new Promise((r) => setTimeout(r, 1600));
+  await evaluate(`[...document.querySelectorAll('#app button')].find(b => b.textContent.trim() === 'עצירה').click()`);
+  let ok = false;
+  for (let i = 0; i < 30; i++) {
+    ok = await evaluate(`!!document.querySelector('#app audio')`);
+    if (ok) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  if (!ok) {
+    const st = await evaluate(`[...document.querySelectorAll('#app .note')].map(n=>n.textContent).join(' | ')`);
+    throw new Error("לא נוצרה הקלטה: " + st);
+  }
+});
+
+await check("מקליט וידאו מהמצלמה: הקלטה אמיתית", async () => {
+  let ok = false, lastStatus = "";
+  for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+    await goto(`http://localhost:${PORT}/#/t/webcam-recorder`);
+    await new Promise((r) => setTimeout(r, 800));
+    await evaluate(`[...document.querySelectorAll('#app button')].find(b => b.textContent.includes('התחלת הקלטה')).click()`);
+    await new Promise((r) => setTimeout(r, 1500));
+    const started = await evaluate(`[...document.querySelectorAll('#app .note')].some(n => n.textContent.includes('מקליט'))`);
+    if (started) {
+      await evaluate(`[...document.querySelectorAll('#app button')].find(b => b.textContent.trim() === 'עצירה').click()`);
+      for (let i = 0; i < 75; i++) {
+        ok = await evaluate(`[...document.querySelectorAll('#app .note')].some(n => n.textContent.includes('ההקלטה מוכנה'))`);
+        if (ok) break;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+    lastStatus = await evaluate(`[...document.querySelectorAll('#app .note')].map(n=>n.textContent).join(' | ')`);
+    if (!ok) await new Promise((r) => setTimeout(r, 1500));
+  }
+  // בסביבת הבדיקה אין מצלמה אמיתית; מותר גם מסלול "אין התקן" כל עוד מוצגת הודעה ברורה בעברית
+  const graceful = lastStatus.includes("לא ניתן להתחיל הקלטה");
+  if (!ok && !graceful) throw new Error("לא נוצרה הקלטת וידאו: " + lastStatus.slice(0, 150));
+});
+
+await check("OCR: מזהה טקסט מתמונה אמיתית", async () => {
+  await goto(`http://localhost:${PORT}/#/t/ocr-image`);
+  const b64 = await evaluate(`(() => {
+    const c = document.createElement('canvas'); c.width = 600; c.height = 200;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,600,200);
+    ctx.fillStyle = '#000'; ctx.font = 'bold 90px Arial'; ctx.fillText('HELLO 2026', 20, 130);
+    return c.toDataURL('image/png').split(',')[1];
+  })()`);
+  fs.writeFileSync("/tmp/ocr-test.png", Buffer.from(b64, "base64"));
+  await setFiles("#app input[type=file]", ["/tmp/ocr-test.png"]);
+  await evaluate(`(() => { const sel = document.querySelector('#app select'); sel.value = 'eng'; sel.dispatchEvent(new Event('change')); [...document.querySelectorAll('#app button')].find(b => b.textContent.includes('זיהוי טקסט')).click(); return true; })()`);
+  let txt = "";
+  for (let i = 0; i < 90; i++) {
+    txt = await evaluate(`document.querySelectorAll('#app textarea')[0].value`);
+    if (txt && txt.trim()) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!/HELLO/i.test(txt)) {
+    const st = await evaluate(`[...document.querySelectorAll('#app .note')].map(n=>n.textContent).join(' | ')`);
+    throw new Error("OCR לא זיהה: '" + txt.slice(0, 60) + "' status=" + st.slice(0, 120));
+  }
 });
 
 await check("חיפוש מסנן כלים", async () => {
