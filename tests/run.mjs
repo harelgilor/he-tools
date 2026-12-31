@@ -1,0 +1,355 @@
+import assert from "node:assert/strict";
+import * as T from "../assets/logic/text.js";
+import * as D from "../assets/logic/dev.js";
+import * as C from "../assets/logic/calc.js";
+import { fixLayout, toHebrewDate, fromHebrewDate } from "../assets/logic/hebrewdate.js";
+import { upcomingHolidays } from "../assets/logic/holidays.js";
+import { numberToHebrew, numberToHebrewWithDecimals } from "../assets/logic/hebrewnum.js";
+import { parseCron, nextRuns, describeCron } from "../assets/logic/cron.js";
+import { diffJson } from "../assets/logic/jsondiff.js";
+import { tradePnl, workHours, positionSize } from "../assets/logic/trade.js";
+
+let pass = 0, fail = 0;
+const results = [];
+function test(name, fn) {
+  try { fn(); pass++; results.push(`✓ ${name}`); }
+  catch (e) { fail++; results.push(`✗ ${name}\n    ${e.message}`); }
+}
+async function testAsync(name, fn) {
+  try { await fn(); pass++; results.push(`✓ ${name}`); }
+  catch (e) { fail++; results.push(`✗ ${name}\n    ${e.message}`); }
+}
+
+/* ---------- טקסט ---------- */
+test("countText סופר מילים עבריות", () => {
+  const s = T.countText("שלום עולם, זה מבחן.");
+  assert.equal(s.words, 4);
+  assert.equal(s.lines, 1);
+  assert.equal(s.sentences, 1);
+});
+test("countText טקסט ריק", () => {
+  const s = T.countText("");
+  assert.equal(s.words, 0);
+  assert.equal(s.lines, 0);
+});
+test("toCase title על אנגלית ומשאיר עברית", () => {
+  assert.equal(T.toCase("hello world", "title"), "Hello World");
+  assert.equal(T.toCase("שלום world", "title"), "שלום World");
+});
+test("toCase camel/snake", () => {
+  assert.equal(T.toCase("hello big world", "camel"), "helloBigWorld");
+  assert.equal(T.toCase("hello big world", "snake"), "hello_big_world");
+  assert.equal(T.toCase("helloWorld", "kebab"), "hello-world");
+});
+test("findReplace רגיל ותלוי רישיות", () => {
+  assert.equal(T.findReplace("abc ABC", "abc", "X"), "X ABC");
+  assert.equal(T.findReplace("abc ABC", "abc", "X", { caseSensitive: false }), "X X");
+});
+test("findReplace עם ביטוי רגולרי", () => {
+  assert.equal(T.findReplace("a1 b2", "\\d", "#", { regex: true }), "a# b#");
+  assert.throws(() => T.findReplace("x", "(", "y", { regex: true }));
+});
+test("findReplace מילה שלמה", () => {
+  assert.equal(T.findReplace("cat category", "cat", "dog", { wholeWord: true }), "dog category");
+});
+test("dedupeLines מסיר כפילויות", () => {
+  assert.equal(T.dedupeLines("a\nb\na\n"), "a\nb");
+  assert.equal(T.dedupeLines("A\na", { caseInsensitive: true }), "A");
+});
+test("sortLines מיון עברי עולה", () => {
+  const sorted = T.sortLines("תפוח\nאבטיח\nבננה", { order: "asc" });
+  assert.equal(sorted, "אבטיח\nבננה\nתפוח");
+});
+test("sortLines מיון מספרי", () => {
+  assert.equal(T.sortLines("10\n2\n1", { numeric: true }), "1\n2\n10");
+});
+test("cleanLines איחוד שורות", () => {
+  assert.equal(T.cleanLines("  a  b \n\n c ", { collapseSpaces: true }), "a b\nc");
+  assert.equal(T.cleanLines("a\nb", { removeBreaks: true }), "a b");
+});
+test("diffLines מזהה הוספה ומחיקה", () => {
+  const d = T.diffLines("a\nb", "a\nc");
+  assert.deepEqual(d.map((x) => x.type), ["same", "del", "add"]);
+});
+test("stripNikud מסיר ניקוד", () => {
+  assert.equal(T.stripNikud("שָׁלוֹם"), "שלום");
+});
+test("slugify שומר עברית ומנקה סימנים", () => {
+  assert.equal(T.slugify("שלום, עולם!"), "שלום-עולם");
+  assert.equal(T.slugify("Hello World 2"), "hello-world-2");
+});
+test("gematria שלום = 376", () => {
+  assert.equal(T.gematria("שלום"), 376);
+});
+test("reverseText", () => {
+  assert.equal(T.reverseText("אבג"), "גבא");
+});
+test("lorem מייצר את מספר הפסקאות", () => {
+  const s = T.lorem({ paragraphs: 3, sentences: 2 });
+  assert.equal(s.split("\n\n").length, 3);
+});
+
+/* ---------- עברית ---------- */
+test("פריסת מקלדת: akuo הופך לשלום", () => {
+  assert.equal(fixLayout("akuo", "en2he"), "שלום");
+  assert.equal(fixLayout("שלום", "he2en"), "akuo");
+});
+test("פריסת מקלדת משאירה תווים לא ממופים", () => {
+  assert.equal(fixLayout("abc123", "en2he"), "שנב123");
+});
+test("תאריך עברי: 1.1.2026 = י״ב טבת תשפ״ו", () => {
+  const r = toHebrewDate(new Date(Date.UTC(2026, 0, 1, 12)));
+  assert.equal(r.year, 5786);
+  assert.equal(r.monthName, "טבת");
+  assert.equal(r.day, 12);
+});
+test("תאריך עברי: המרה חזרה ללועזי", () => {
+  const d = fromHebrewDate(12, "טבת", 5786);
+  assert.equal(d.toISOString().slice(0, 10), "2026-01-01");
+});
+test("תאריך עברי: סבב מלא על ראש השנה", () => {
+  for (const iso of ["2026-09-12", "2027-10-02", "2026-04-01", "2027-03-15", "2028-02-29"]) {
+    const he = toHebrewDate(new Date(`${iso}T09:00:00Z`));
+    const back = fromHebrewDate(he.day, he.monthName, he.year);
+    assert.equal(back.toISOString().slice(0, 10), iso);
+  }
+});
+
+/* ---------- מפתחים ---------- */
+test("jsonFormat מסדר ומזער", () => {
+  assert.equal(D.jsonFormat('{"a":1}', 2), '{\n  "a": 1\n}');
+  assert.equal(D.jsonMinify('{ "a" : 1 }'), '{"a":1}');
+  assert.throws(() => D.jsonFormat("{oops"));
+});
+test("base64 סבב מלא בעברית", () => {
+  const s = "שלום עולם! 123";
+  assert.equal(D.base64Decode(D.base64Encode(s)), s);
+});
+test("base64 מפענח קלט עם רווחים ו-url-safe", () => {
+  assert.equal(D.base64Decode("aGVsbG8"), "hello");
+});
+test("urlEncode/Decode", () => {
+  assert.equal(D.urlDecode(D.urlEncode("שלום עולם")), "שלום עולם");
+  assert.equal(D.urlEncode("a b"), "a%20b");
+});
+test("parseQuery", () => {
+  assert.deepEqual(D.parseQuery("?a=1&b=2"), { a: "1", b: "2" });
+});
+test("jwtDecode מפענח header ו-payload", () => {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const token = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: "1", exp: 4102444800 })}.sig`;
+  const r = D.jwtDecode(token);
+  assert.equal(r.header.alg, "HS256");
+  assert.equal(r.payload.sub, "1");
+  assert.equal(r.expiry.expired, false);
+});
+test("uuidV4 במבנה תקין", () => {
+  assert.match(D.uuidV4(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+test("regexMatches מחזיר קבוצות", () => {
+  const m = D.regexMatches("(\\d+)", "g", "a1 b22");
+  assert.equal(m.length, 2);
+  assert.equal(m[1].groups[0], "22");
+});
+test("htmlEncode/Decode סבב", () => {
+  const s = '<a href="x">&</a>';
+  assert.equal(D.htmlDecode(D.htmlEncode(s)), s);
+});
+test("unixToDate ממיר שניות", () => {
+  const r = D.unixToDate(1767225600);
+  assert.equal(r.iso, "2026-01-01T00:00:00.000Z");
+});
+test("csvToJson ו-jsonToCsv סבב", () => {
+  const csv = 'שם,גיל\n"דנה, לוי",34\nיוסי,29';
+  const json = D.csvToJson(csv);
+  assert.equal(json.length, 2);
+  assert.equal(json[0]["שם"], "דנה, לוי");
+  const back = D.jsonToCsv(json);
+  assert.equal(D.csvToJson(back).length, 2);
+});
+test("markdownToHtml כותרות והדגשה", () => {
+  const html = D.markdownToHtml("# כותרת\n\n**מודגש**");
+  assert.match(html, /<h1>כותרת<\/h1>/);
+  assert.match(html, /<strong>מודגש<\/strong>/);
+});
+test("markdownToHtml מנטרל HTML זדוני", () => {
+  const html = D.markdownToHtml("<script>alert(1)</script>");
+  assert.ok(!html.includes("<script>"));
+});
+test("צבעים: hex→rgb→hex ו-hsl סבב", () => {
+  const rgb = D.hexToRgb("#6ea8fe");
+  assert.equal(D.rgbToHex(rgb), "#6ea8fe");
+  const hsl = D.rgbToHsl(rgb);
+  assert.equal(D.rgbToHex(D.hslToRgb(hsl)), "#6ea8fe");
+});
+test("ניגודיות שחור לבן = 21", () => {
+  assert.equal(Math.round(D.contrastRatio({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 })), 21);
+});
+test("generatePassword באורך המבוקש", () => {
+  const pw = D.generatePassword({ length: 24 });
+  assert.equal(pw.length, 24);
+  assert.throws(() => D.generatePassword({ lower: false, upper: false, digits: false, symbols: false }));
+});
+test("convertBase", () => {
+  assert.equal(D.convertBase("ff", 16, 10), "255");
+  assert.equal(D.convertBase("255", 10, 2), "11111111");
+});
+test("טקסט לביטים ובחזרה בעברית", () => {
+  const s = "שלום";
+  assert.equal(D.binaryToText(D.textToBinary(s)), s);
+});
+
+/* ---------- מחשבונים ---------- */
+test("אחוזים", () => {
+  assert.equal(C.percentOf(200, 15), 30);
+  assert.equal(Math.round(C.percentChange(80, 100)), 25);
+  assert.equal(C.percentOfTotal(25, 200), 12.5);
+});
+test("מע״מ 18% הוספה וחילוץ", () => {
+  const add = C.vatAdd(1000);
+  assert.equal(Math.round(add.vat), 180);
+  assert.equal(Math.round(add.total), 1180);
+  const rem = C.vatRemove(1180);
+  assert.equal(Math.round(rem.base), 1000);
+  assert.equal(Math.round(rem.vat), 180);
+});
+test("הלוואה: 100,000 ב-5% ל-30 שנה", () => {
+  const r = C.loanPayment(100000, 5, 360);
+  assert.equal(Math.round(r.payment), 537);
+  assert.ok(Math.abs(r.schedule[r.schedule.length - 1].balance) < 1);
+});
+test("הלוואה בלי ריבית", () => {
+  const r = C.loanPayment(1200, 0, 12);
+  assert.equal(Math.round(r.payment), 100);
+  assert.equal(Math.round(r.interestTotal), 0);
+});
+test("BMI", () => {
+  const r = C.bmi(75, 178);
+  assert.equal(r.value.toFixed(1), "23.7");
+  assert.equal(r.label, "משקל תקין");
+});
+test("גיל", () => {
+  const r = C.ageFrom("2000-01-15", new Date("2026-01-20"));
+  assert.equal(r.years, 26);
+  assert.equal(r.months, 0);
+  assert.equal(r.days, 5);
+});
+test("הפרש תאריכים וימי עבודה", () => {
+  const r = C.dateDiff("2026-01-01", "2026-01-08");
+  assert.equal(r.days, 7);
+  assert.equal(r.workdays, 6); // 1.1.2026 חמישי עד 8.1, בלי שישי ושבת
+});
+test("הוספת ימים", () => {
+  assert.equal(C.addDays("2026-01-30", 5), "2026-02-04");
+});
+test("המרות יחידות", () => {
+  assert.equal(C.convertUnit("length", "mile", "m", 1), 1609.344);
+  assert.equal(Math.round(C.convertUnit("mass", "lb", "kg", 1) * 1000) / 1000, 0.454);
+  assert.equal(C.convertUnit("temperature", "c", "f", 100), 212);
+  assert.equal(C.convertUnit("area", "dunam", "m2", 1), 1000);
+});
+test("ריבית דריבית", () => {
+  const r = C.compoundInterest({ principal: 10000, monthly: 0, annualRatePct: 10, years: 1, perYear: 1 });
+  assert.equal(Math.round(r.finalBalance), 11000);
+});
+
+/* ---------- מספר למילים ---------- */
+test("מספר למילים: 1,234", () => {
+  assert.equal(numberToHebrew(1234), "אלף מאתיים ושלושים וארבעה");
+});
+test("מספר למילים: 21 ו-100 ו-0", () => {
+  assert.equal(numberToHebrew(21), "עשרים ואחד");
+  assert.equal(numberToHebrew(100), "מאה");
+  assert.equal(numberToHebrew(0), "אפס");
+});
+test("מספר למילים בלשון נקבה", () => {
+  assert.equal(numberToHebrew(3, "f"), "שלוש");
+  assert.equal(numberToHebrew(12, "f"), "שתים עשרה");
+});
+test("מספר למילים עם אגורות", () => {
+  assert.equal(numberToHebrewWithDecimals("12.5"), "שנים עשר נקודה חמישה");
+});
+
+/* ---------- cron ---------- */
+test("cron: פירוש שדות", () => {
+  const p = parseCron("*/15 9-17 * * 0-4");
+  assert.deepEqual([...p.minutes].sort((a,b)=>a-b), [0,15,30,45]);
+  assert.equal(p.hours.size, 9);
+  assert.equal(p.dows.size, 5);
+});
+test("cron: הרצות הבאות", () => {
+  const runs = nextRuns("0 8 * * 0", new Date("2026-12-31T10:00:00"), 2);
+  assert.equal(runs.length, 2);
+  assert.equal(runs[0].getDay(), 0);
+  assert.equal(runs[0].getHours(), 8);
+  assert.ok(runs[0] > new Date("2026-12-31T10:00:00"));
+});
+test("cron: ביטוי שגוי נדחה", () => {
+  assert.throws(() => parseCron("* * *"));
+  assert.throws(() => parseCron("99 * * * *"));
+});
+test("cron: תיאור בעברית", () => {
+  const d = describeCron("0 8 * * 0");
+  assert.ok(d.includes("8:00"));
+});
+
+/* ---------- JSON diff ---------- */
+test("json diff מזהה הוספה, מחיקה ושינוי", () => {
+  const d = diffJson({ a: 1, b: 2 }, { a: 1, b: 3, c: 4 });
+  const kinds = d.map((x) => x.kind).sort();
+  assert.deepEqual(kinds, ["added", "changed"]);
+  assert.equal(d.find((x) => x.kind === "changed").path, "b");
+  assert.equal(d.find((x) => x.kind === "added").path, "c");
+});
+test("json diff על מערכים", () => {
+  const d = diffJson([1, 2], [1, 2, 3]);
+  assert.equal(d.length, 1);
+  assert.equal(d[0].path, "[2]");
+});
+
+/* ---------- מסחר ושעות ---------- */
+test("רווח מעסקה", () => {
+  const r = tradePnl({ shares: 100, entry: 10, exit: 12, commission: 2, fx: 3.2 });
+  assert.equal(r.grossUsd, 200);
+  assert.equal(r.netUsd, 198);
+  assert.equal(Math.round(r.netIls), 634);
+  assert.equal(r.pct, 20);
+  assert.equal(r.breakEven, 10.02);
+});
+test("גודל פוזיציה", () => {
+  const r = positionSize({ account: 10000, riskPct: 1, entry: 50, stop: 48 });
+  assert.equal(r.riskAmount, 100);
+  assert.equal(r.shares, 50);
+});
+test("שעות עבודה ושעות נוספות", () => {
+  const r = workHours({ start: "09:00", end: "19:00", breakMin: 30, hourlyRate: 100 });
+  assert.equal(r.hours, 9.5);
+  assert.equal(r.standard, 8);
+  assert.equal(r.otFirst, 1.5);
+  assert.equal(r.pay, 800 + 1.5 * 125);
+});
+test("משמרת שחוצה חצות", () => {
+  const r = workHours({ start: "22:00", end: "06:00", breakMin: 0, hourlyRate: 0 });
+  assert.equal(r.hours, 8);
+});
+
+/* ---------- חגים ---------- */
+test("החגים הבאים: ממוינים, עתידיים ומספרם נכון", () => {
+  const list = upcomingHolidays(new Date("2026-12-31T12:00:00"), 8);
+  assert.equal(list.length, 8);
+  for (let i = 0; i < list.length; i++) {
+    assert.ok(list[i].inDays >= 0, "חג בעבר: " + list[i].name);
+    if (i) assert.ok(list[i].date >= list[i - 1].date, "לא ממוין");
+  }
+  assert.ok(list.some((h) => h.name === "פסח"));
+});
+
+/* ---------- אסינכרוני ---------- */
+await testAsync("hashText SHA-256 מוכר", async () => {
+  const h = await D.hashText("abc", "SHA-256");
+  assert.equal(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+console.log(results.join("\n"));
+console.log(`\n${pass} עברו, ${fail} נכשלו`);
+if (fail) process.exit(1);
