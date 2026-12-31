@@ -1,4 +1,5 @@
 import { h, input, button, field, row, grid, select, textarea, toast, downloadBlob, copyBtn, downloadBtn } from "../assets/core.js";
+import { loadPdfLib } from "./pdf.js";
 
 let pdfjsPromise = null;
 function loadPdfjs() {
@@ -220,6 +221,66 @@ export const tools = [
         result,
         h("div", { class: "note", text: "ההמרה רצה בדפדפן שלכם ולא נשלחת לשום מקום. PDF סרוק יוצא כתמונה — אפשר להריץ עליה אחר כך את כלי זיהוי הטקסט (OCR)." }),
       );
+    },
+  },
+  {
+    id: "pdf-reorder",
+    cat: "pdf",
+    name: "סידור מחדש ומחיקת עמודים",
+    desc: "מסדר מחדש את עמודי ה-PDF לפי הסדר שתכתבו, ומאפשר למחוק עמודים — בלי להעלות את הקובץ.",
+    tags: ["pdf", "עמודים", "סדר", "מחיקה"],
+    mount(root) {
+      let file = null, pageCount = 0;
+      const info = h("div", { class: "note" });
+      const status = h("div", { class: "note" });
+      const order = input({ placeholder: "לדוגמה: 3,1,2,5-7" });
+      const picker = h("input", { type: "file", accept: "application/pdf", class: "input" });
+      picker.addEventListener("change", async () => {
+        file = picker.files[0];
+        if (!file) return;
+        info.textContent = "קורא את הקובץ…";
+        try {
+          const { PDFDocument } = await loadPdfLib();
+          const doc = await PDFDocument.load(await file.arrayBuffer());
+          pageCount = doc.getPageCount();
+          info.textContent = `${file.name} — ${pageCount} עמודים, ${kb(file.size)}`;
+          order.value = `1-${pageCount}`;
+        } catch (e) { info.textContent = "שגיאה בקריאת הקובץ: " + e.message; }
+      });
+      // כמו parseRange אבל שומר על הסדר שנכתב
+      const orderedPages = (txt) => {
+        const list = [];
+        for (const part of String(txt).split(",")) {
+          const p = part.trim();
+          if (!p) continue;
+          const m = p.match(/^(\d+)\s*-\s*(\d+)$/);
+          if (m) {
+            const a = +m[1], b = +m[2], step = a <= b ? 1 : -1;
+            for (let i = a; step > 0 ? i <= b : i >= b; i += step) if (i >= 1 && i <= pageCount) list.push(i);
+          } else if (/^\d+$/.test(p) && +p >= 1 && +p <= pageCount) list.push(+p);
+        }
+        return list;
+      };
+      const run = async () => {
+        if (!file) return toast("בחרו קובץ קודם", "bad");
+        const pages = orderedPages(order.value);
+        if (!pages.length) return toast("לא נמצאו עמודים תקינים", "bad");
+        status.textContent = "מסדר…";
+        try {
+          const { PDFDocument } = await loadPdfLib();
+          const src = await PDFDocument.load(await file.arrayBuffer());
+          const out = await PDFDocument.create();
+          const copied = await out.copyPages(src, pages.map((n) => n - 1));
+          copied.forEach((p) => out.addPage(p));
+          const bytes = await out.save();
+          downloadBlob("reordered.pdf", new Blob([bytes], { type: "application/pdf" }));
+          status.textContent = `בוצע. ${pages.length} עמודים בסדר החדש: ${pages.join(", ")}`;
+        } catch (e) { status.textContent = "שגיאה: " + e.message; }
+      };
+      root.append(h("div", { class: "panel" }, field("קובץ PDF", picker), info,
+        field("סדר העמודים", order, "כתבו את המספרים בסדר הרצוי, או טווחים. עמוד שלא כתבתם — נמחק מהעותק."),
+        row(button("סידור והורדה", run)), status),
+        h("div", { class: "note", text: "הקובץ מעובד בדפדפן שלכם ולא נשלח לשום מקום. הקובץ המקורי לא משתנה — מתקבל עותק חדש." }));
     },
   },
 ];

@@ -1,7 +1,7 @@
 import { h, input, button, field, row, grid, outLine, select, toast, downloadBlob } from "../assets/core.js";
 
 let libPromise = null;
-function loadPdfLib() {
+export function loadPdfLib() {
   if (globalThis.PDFLib) return Promise.resolve(globalThis.PDFLib);
   if (!libPromise) {
     libPromise = new Promise((resolve, reject) => {

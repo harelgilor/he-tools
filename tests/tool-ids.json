@@ -124,5 +124,8 @@
  "video-watermark",
  "video-audio-replace",
  "pdf-to-text",
- "pdf-to-images"
+ "pdf-to-images",
+ "pdf-reorder",
+ "images-to-video",
+ "image-collage"
 ]

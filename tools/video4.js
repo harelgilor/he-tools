@@ -93,4 +93,31 @@ export const tools = [
       ],
     }),
   },
+  {
+    id: "images-to-video",
+    cat: "media",
+    name: "תמונות לווידאו",
+    desc: "הופך כמה תמונות לווידאו עם מעברים — מצגת, מוצר או סיפור קצר לרשת.",
+    tags: ["וידאו", "תמונות", "מצגת", "slideshow"],
+    mount: videoTool({
+      accept: "image/*",
+      multiple: true,
+      hint: "בחרו כמה תמונות (לפי הסדר שבו תרצו שיופיעו). כל תמונה תוצג במשך הזמן שתקבעו, והתוצאה תהיה MP4.",
+      outputName: () => "slideshow.mp4",
+      extraFields: () => {
+        const sec = input({ type: "number", value: 2, min: 0.5, max: 30, step: 0.5, dir: "ltr" });
+        const size = select([["1280:720", "16:9 (1280×720)"], ["1080:1080", "ריבוע (1080×1080)"], ["720:1280", "אנכי (720×1280)"]], "1280:720", () => {});
+        return { element: h("div", {}, grid(field("שניות לכל תמונה", sec), field("גודל", size))), value: () => ({ sec: Number(sec.value) || 2, size: size.value }) };
+      },
+      buildArgs: (names, out, v) => {
+        const [w, hgt] = v.size.split(":");
+        const args = [];
+        names.forEach((n) => args.push("-loop", "1", "-t", String(v.sec), "-i", n));
+        const parts = names.map((_, i) => `[${i}:v]scale=${w}:${hgt}:force_original_aspect_ratio=decrease,pad=${w}:${hgt}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v${i}]`).join(";");
+        const chains = names.map((_, i) => `[v${i}]`).join("");
+        args.push("-filter_complex", `${parts};${chains}concat=n=${names.length}:v=1:a=0[v]`, "-map", "[v]", "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-preset", "veryfast", out);
+        return args;
+      },
+    }),
+  },
 ];
