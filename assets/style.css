@@ -321,3 +321,6 @@ footer.site .row { justify-content: space-between; }
   header.site .bar { gap: 10px; }
   .brand span.name { display: none; }
 }
+
+/* הסתרת הערות ריקות (למשל הודעת סטטוס לפני שמופעל כלי) */
+.note:empty { display: none; }

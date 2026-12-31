@@ -4,6 +4,9 @@ import * as D from "../assets/logic/dev.js";
 import * as C from "../assets/logic/calc.js";
 import { fixLayout, toHebrewDate, fromHebrewDate } from "../assets/logic/hebrewdate.js";
 import { upcomingHolidays } from "../assets/logic/holidays.js";
+import { wordFrequency, stripHtml, parseEnv, envToJson, tipSplit, quantizeColors, GITIGNORE_PRESETS } from "../assets/logic/extra.js";
+import { buildIco } from "../assets/logic/ico.js";
+import { convertZones, formatDateVariants, curlToFetch, cleanCsv, fuelCost, socialCheck } from "../assets/logic/extra3.js";
 import { numberToHebrew, numberToHebrewWithDecimals } from "../assets/logic/hebrewnum.js";
 import { parseCron, nextRuns, describeCron } from "../assets/logic/cron.js";
 import { diffJson } from "../assets/logic/jsondiff.js";
@@ -342,6 +345,105 @@ test("החגים הבאים: ממוינים, עתידיים ומספרם נכו�
     if (i) assert.ok(list[i].date >= list[i - 1].date, "לא ממוין");
   }
   assert.ok(list.some((h) => h.name === "פסח"));
+});
+
+/* ---------- נוספים ---------- */
+test("תדירות מילים", () => {
+  const r = wordFrequency("שלום עולם שלום", { top: 5 });
+  assert.equal(r[0].word, "שלום");
+  assert.equal(r[0].count, 2);
+});
+test("תדירות מילים עם דילוג על מילות קישור", () => {
+  const r = wordFrequency("של את של", { ignoreStopwords: true });
+  assert.equal(r.length, 0);
+});
+test("הסרת תגי HTML", () => {
+  assert.equal(stripHtml("<p>שלום <b>עולם</b></p>"), "שלום עולם");
+  assert.equal(stripHtml("<script>alert(1)</script>טקסט"), "טקסט");
+  assert.equal(stripHtml('<a href="https://x.com">קישור</a>', { keepLinks: true }), "קישור (https://x.com)");
+});
+test("פירוש .env", () => {
+  const rows = parseEnv('A=1\n# הערה\nexport B="שתיים"\nC=');
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1].key, "B");
+  assert.equal(rows[1].value, "שתיים");
+  assert.equal(rows[2].empty, true);
+  assert.deepEqual(envToJson(rows), { A: "1", B: "שתיים", C: "" });
+});
+test("טיפ וחלוקה", () => {
+  const r = tipSplit({ bill: 240, tipPct: 12, people: 2 });
+  assert.equal(Math.round(r.tip), 29);
+  assert.equal(Math.round(r.total), 269);
+  assert.equal(Math.round(r.perPerson), 134);
+});
+test("פלטת צבעים", () => {
+  const px = new Uint8ClampedArray(4 * 4);
+  for (let i = 0; i < 4; i++) { px[i*4] = 255; px[i*4+1] = 0; px[i*4+2] = 0; px[i*4+3] = 255; }
+  const colors = quantizeColors(px, 4);
+  assert.equal(colors[0].hex, "#ff0000");
+  assert.equal(colors[0].count, 4);
+});
+test("תבניות gitignore קיימות", () => {
+  assert.ok(GITIGNORE_PRESETS.node.includes("node_modules/"));
+});
+
+/* ---------- מנה שלישית ---------- */
+test("אזורי זמן: ישראל ו-UTC", () => {
+  const rows = convertZones(new Date("2026-12-31T12:00:00Z"));
+  const il = rows.find((r) => r.tz === "Asia/Jerusalem");
+  assert.equal(il.time, "14:00");
+  assert.equal(rows.find((r) => r.tz === "UTC").time, "12:00");
+});
+test("פורמטי תאריך", () => {
+  const v = formatDateVariants("2026-03-05T10:30:00Z");
+  assert.equal(v.dateISO, "2026-03-05");
+  assert.equal(v.ymd, "2026-03-05");
+  assert.ok(v.dmy.includes("05"));
+});
+test("curl ל-fetch: POST עם כותרות וגוף", () => {
+  const r = curlToFetch(`curl -X POST https://api.example.com/v1 -H 'Content-Type: application/json' -H "X-Token: abc" -d '{"a":1}'`);
+  assert.equal(r.method, "POST");
+  assert.equal(r.url, "https://api.example.com/v1");
+  assert.equal(r.headers["Content-Type"], "application/json");
+  assert.ok(r.code.includes("fetch("));
+  assert.equal(r.body, '{"a":1}');
+  assert.ok(r.code.includes("body:"));
+});
+test("curl בלי -X הופך ל-GET", () => {
+  assert.equal(curlToFetch("curl https://example.com").method, "GET");
+});
+test("ניקוי CSV מסיר כפילויות ועמודות ריקות", () => {
+  const r = cleanCsv("שם,גיל,\nדנה,34,\nדנה,34,\n,,");
+  assert.equal(r.text.split("\n").length, 2);
+  assert.equal(r.columns, 2);
+});
+test("עלות דלק", () => {
+  const r = fuelCost({ distanceKm: 100, kmPerLiter: 10, pricePerLiter: 7, passengers: 2 });
+  assert.equal(r.liters, 10);
+  assert.equal(r.cost, 70);
+  assert.equal(r.perPerson, 35);
+});
+test("מגבלות רשתות", () => {
+  const rows = socialCheck("א".repeat(300));
+  assert.equal(rows.find((r) => r.id === "x").ok, false);
+  assert.equal(rows.find((r) => r.id === "linkedin").ok, true);
+});
+
+test("בניית ICO: כותרת ורשומות תקינות", () => {
+  const png1 = new Uint8Array([1, 2, 3, 4]);
+  const png2 = new Uint8Array([5, 6, 7]);
+  const ico = buildIco([png1, png2], [32, 48]);
+  const dv = new DataView(ico.buffer);
+  assert.equal(dv.getUint16(2, true), 1, "סוג ICO");
+  assert.equal(dv.getUint16(4, true), 2, "שתי תמונות");
+  assert.equal(ico[6], 32);
+  assert.equal(ico[22], 48);
+  const firstLen = dv.getUint32(6 + 8, true);
+  const firstOff = dv.getUint32(6 + 12, true);
+  assert.equal(firstLen, 4);
+  assert.equal(firstOff, 6 + 32);
+  assert.deepEqual([...ico.slice(firstOff, firstOff + 4)], [1, 2, 3, 4]);
+  assert.equal(ico.length, 6 + 32 + 7);
 });
 
 /* ---------- אסינכרוני ---------- */

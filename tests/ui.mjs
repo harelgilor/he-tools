@@ -218,6 +218,37 @@ await check("הקובץ העצמאי עובד כולל QR (file://)", async () =
   if (cards2 < 40) throw new Error("הקובץ העצמאי מציג " + cards2 + " כלים בלבד");
 });
 
+
+await check("כלי AI בלי ספק: הודעת שגיאה ברורה בעברית", async () => {
+  await goto(`http://localhost:${PORT}/#/t/ai-summarize`);
+  const msg = await evaluate(`(() => {
+    const ta = document.querySelector('#app textarea');
+    ta.value = 'טקסט לבדיקה'; ta.dispatchEvent(new Event('input'));
+    [...document.querySelectorAll('button')].find(b => b.textContent.includes('הפעלה')).click();
+    return true;
+  })()`);
+  void msg;
+  let txt = "";
+  for (let i = 0; i < 30; i++) {
+    txt = await evaluate(`document.querySelector('#app .note:not(:first-child)')?.textContent || ''`);
+    const all = await evaluate(`[...document.querySelectorAll('#app .note')].map(n => n.textContent).join(' | ')`);
+    if (all.includes("לא נבחר ספק")) { txt = all; break; }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  if (!txt.includes("לא נבחר ספק")) throw new Error("לא הוצגה הודעת ספק חסר: " + txt);
+});
+
+await check("הגדרות AI נשמרות ב-localStorage", async () => {
+  await goto(`http://localhost:${PORT}/#/t/ai-summarize`);
+  const stored = await evaluate(`(() => {
+    const sel = document.querySelector('#app select');
+    sel.value = 'gemini'; sel.dispatchEvent(new Event('change'));
+    return localStorage.getItem('he-tools.ai.settings.v1');
+  })()`);
+  if (!stored || !stored.includes("gemini")) throw new Error("לא נשמר: " + stored);
+  await evaluate(`localStorage.removeItem('he-tools.ai.settings.v1')`);
+});
+
 await check("חיפוש מסנן כלים", async () => {
   await goto(`http://localhost:${PORT}/`);
   const count = await evaluate(`(() => {

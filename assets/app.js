@@ -6,17 +6,21 @@ import { tools as imageTools } from "../tools/image.js";
 import { tools as hebrewTools } from "../tools/hebrew.js";
 import { tools as pdfTools } from "../tools/pdf.js";
 import { tools as moreTools } from "../tools/more.js";
+import { tools as extra2Tools } from "../tools/extra2.js";
+import { tools as extra3Tools } from "../tools/extra3.js";
+import { tools as aiTools } from "../tools/ai.js";
 
 const CATEGORIES = [
   { id: "text", label: "טקסט", icon: "✎", blurb: "ניקוי, ספירה, השוואה ועיצוב טקסט" },
   { id: "hebrew", label: "עברית", icon: "א", blurb: "פריסת מקלדת שגויה, תאריך עברי" },
+  { id: "ai", label: "AI", icon: "✦", blurb: "סיכום, שכתוב, הגהה ותרגום — עם הספק שתבחרו" },
   { id: "dev", label: "מפתחים", icon: "{ }", blurb: "JSON, Base64, Hash, צבעים וסיסמאות" },
   { id: "calc", label: "מחשבונים והמרות", icon: "◧", blurb: "מע״מ, הלוואות, יחידות ותאריכים" },
   { id: "pdf", label: "PDF", icon: "▤", blurb: "מיזוג, פיצול, סיבוב וסימן מים — בלי העלאה לשרת" },
   { id: "image", label: "תמונות", icon: "▣", blurb: "שינוי גודל, כיווץ ו-Base64 — בדפדפן בלבד" },
 ];
 
-const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools];
+const ALL = [...textTools, ...hebrewTools, ...devTools, ...calcTools, ...pdfTools, ...imageTools, ...moreTools, ...extra2Tools, ...extra3Tools, ...aiTools];
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 const catOf = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "•", blurb: "" };
 
