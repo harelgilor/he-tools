@@ -19,6 +19,7 @@ import { toSeconds, parseSubtitles, wrapLines, subtitleFilter, parseSilences, pa
 import { placeSignature, batesPosition, formatBates } from "../tools/pdf3.js";
 import { parseExif, stripExif, gpsToDecimal, exifGps, formatExifValue } from "../assets/logic/exif.js";
 import { detectDelimiter, parseCsv, toCsv, mergeRows, chunkRows, groupRows } from "../tools/sheets.js";
+import { parsePages } from "../tools/ocr2.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -732,6 +733,14 @@ test("CSV: קיבוץ לפי עמודה", () => {
   const g = groupRows([["a", "1"], ["b", "2"], ["a", "3"]], 0);
   assert.equal(g.size, 2);
   assert.equal(g.get("a").length, 2);
+});
+
+/* ---------- OCR ל-PDF ---------- */
+test("OCR: טווח עמודים ריק = כל העמודים", () => {
+  assert.deepEqual(parsePages("", 3), [1, 2, 3]);
+  assert.deepEqual(parsePages("1-2,4", 5), [1, 2, 4]);
+  assert.deepEqual(parsePages("9", 3), []);
+  assert.deepEqual(parsePages("3-1", 3), [1, 2, 3]);
 });
 
 /* ---------- אסינכרוני ---------- */

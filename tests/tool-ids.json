@@ -146,5 +146,6 @@
   "csv-to-excel",
   "excel-to-csv",
   "csv-merge",
-  "csv-split"
+  "csv-split",
+  "ocr-pdf"
 ]
