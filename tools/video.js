@@ -86,7 +86,7 @@ export function videoTool({ accept, hint, buildArgs, outputName, extraFields, pr
         if (code !== 0) throw new Error("הפקודה נכשלה (קוד " + code + "). ראו את הלוג למטה.");
         const data = await ff.readFile(out);
         const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
-        const mime = out.endsWith(".gif") ? "image/gif" : out.endsWith(".mp3") ? "audio/mpeg" : out.endsWith(".wav") ? "audio/wav" : out.endsWith(".mp4") ? "video/mp4" : "application/octet-stream";
+        const mime = out.endsWith(".gif") ? "image/gif" : out.endsWith(".png") ? "image/png" : out.endsWith(".mp3") ? "audio/mpeg" : out.endsWith(".wav") ? "audio/wav" : out.endsWith(".mp4") ? "video/mp4" : out.endsWith(".webm") ? "video/webm" : out.endsWith(".ogg") ? "audio/ogg" : "application/octet-stream";
         const blob = new Blob([bytes], { type: mime });
         const url = URL.createObjectURL(blob);
         result.replaceChildren(
