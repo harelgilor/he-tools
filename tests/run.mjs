@@ -18,6 +18,7 @@ import { reverseLine, looksReversed, fixHebrewOrder } from "../tools/pdf2.js";
 import { toSeconds, parseSubtitles, wrapLines, subtitleFilter, parseSilences, parseDuration, segmentsFromSilences, silenceFilter } from "../tools/video5.js";
 import { placeSignature, batesPosition, formatBates } from "../tools/pdf3.js";
 import { parseExif, stripExif, gpsToDecimal, exifGps, formatExifValue } from "../assets/logic/exif.js";
+import { detectDelimiter, parseCsv, toCsv, mergeRows, chunkRows, groupRows } from "../tools/sheets.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -682,6 +683,55 @@ test("EXIF: מיקום GPS מתוך תגיות", () => {
   assert.ok(Math.abs(g.lat - 32.074) < 0.001, String(g.lat));
   assert.ok(Math.abs(g.lon - 34.7796) < 0.001, String(g.lon));
   assert.equal(exifGps({}), null);
+});
+
+/* ---------- CSV / גיליונות ---------- */
+test("CSV: מזהה מפריד לפי השורה הראשונה", () => {
+  assert.equal(detectDelimiter("a,b,c\n1,2,3"), ",");
+  assert.equal(detectDelimiter("a;b;c\n1;2;3"), ";");
+  assert.equal(detectDelimiter("a\tb\tc"), "\t");
+  assert.equal(detectDelimiter("עמודה אחת"), ",");
+});
+test("CSV: פירסור עם מרכאות, פסיקים בתוך תא ועברית", () => {
+  const rows = parseCsv('שם,עיר,הערה\n"כהן, דוד",חיפה,"שורה\nשנייה"\nשרה,תל אביב,');
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1][0], "כהן, דוד");
+  assert.equal(rows[1][2], "שורה\nשנייה");
+  assert.equal(rows[2][1], "תל אביב");
+});
+test("CSV: מרכאה כפולה מיוצגת נכון", () => {
+  const rows = parseCsv('a,b\n"הוא אמר ""שלום""",2');
+  assert.equal(rows[1][0], 'הוא אמר "שלום"');
+});
+test("CSV: בנייה מוסיפה מרכאות רק כשצריך", () => {
+  const csv = toCsv([["a", "b"], ["x,y", 'z"w']]);
+  assert.equal(csv, 'a,b\n"x,y","z""w"');
+});
+test("CSV: מיזוג קבצים עם סדר עמודות שונה", () => {
+  const t1 = { header: ["שם", "עיר"], rows: [["דוד", "חיפה"]] };
+  const t2 = { header: ["עיר", "שם", "גיל"], rows: [["תל אביב", "שרה", "30"]] };
+  const m = mergeRows([t1, t2]);
+  assert.deepEqual(m.header, ["שם", "עיר", "גיל"]);
+  assert.deepEqual(m.rows[0], ["דוד", "חיפה", ""]);
+  assert.deepEqual(m.rows[1], ["שרה", "תל אביב", "30"]);
+});
+test("CSV: מיזוג עם הסרת כפילויות", () => {
+  const t = { header: ["א"], rows: [["1"], ["2"]] };
+  const m = mergeRows([t, t], { dedupe: true });
+  assert.equal(m.rows.length, 2);
+  const m2 = mergeRows([t, t]);
+  assert.equal(m2.rows.length, 4);
+});
+test("CSV: פיצול לפי מספר שורות", () => {
+  const chunks = chunkRows([[1], [2], [3], [4], [5]], 2);
+  assert.equal(chunks.length, 3);
+  assert.deepEqual(chunks[0], [[1], [2]]);
+  assert.deepEqual(chunks[2], [[5]]);
+});
+test("CSV: קיבוץ לפי עמודה", () => {
+  const g = groupRows([["a", "1"], ["b", "2"], ["a", "3"]], 0);
+  assert.equal(g.size, 2);
+  assert.equal(g.get("a").length, 2);
 });
 
 /* ---------- אסינכרוני ---------- */

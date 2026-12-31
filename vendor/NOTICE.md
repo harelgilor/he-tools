@@ -55,3 +55,6 @@ SOFTWARE.
 ## fontkit + Heebo
 - `fontkit.umd.min.js` — @pdf-lib/fontkit 1.1.1, רישיון MIT (https://github.com/Hopding/fontkit).
 - `Heebo-Regular.ttf` — פונט Heebo מבית Google Fonts, רישיון SIL Open Font License 1.1 (https://fonts.google.com/specimen/Heebo). משמש למילוי שדות טופס בעברית ב-PDF.
+
+## SheetJS
+- `xlsx.full.min.js` — SheetJS Community Edition 0.18.5, רישיון Apache-2.0 (https://sheetjs.com). משמש להמרה בין CSV ל-XLSX.

@@ -142,5 +142,9 @@
   "pdf-compare",
   "image-convert",
   "image-exif",
-  "svg-to-png"
+  "svg-to-png",
+  "csv-to-excel",
+  "excel-to-csv",
+  "csv-merge",
+  "csv-split"
 ]
